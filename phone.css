@@ -216,16 +216,16 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #launcher .showDate .dateCard{display:flex;height:100%;flex-direction:column;justify-content:space-between}
 .dateCard b{color:#f64d48}
 #launcher .dateCard strong{font-size:clamp(34px,11vw,52px)}
-#os .flight{pointer-events:none;z-index:8;position:absolute;inset:0;margin:auto;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
-#os .flight.p-date b{font-size:min(50vw,240px)}
-#os .flight.p-date small{font-size:min(15vw,72px)}
+
+
+
 #os.switching #stage{filter:blur(12px);transform:scale(1.06)}
 #recents{position:absolute;inset:0;z-index:10;background:#1116;display:flex;overflow-x:auto;align-items:center;gap:5%;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 15%;overscroll-behavior:contain;color:white}
 #recents article{flex:0 0 100%;min-width:0;position:relative;scroll-snap-align:center;touch-action:pan-x}
 
 #recents .resume{display:block;width:100%;text-align:left;touch-action:pan-x;padding:0}
 .resume>span{display:block;padding:12px;text-shadow:0 1px 4px #0007}
-#recents .forget{position:absolute;right:0;top:0;width:44px;height:44px;font-size:25px}
+
 .scene{background:var(--window-content);color:var(--window-text);height:65dvh;overflow:hidden;border-radius:32px;box-shadow:0 12px 36px #0003;pointer-events:none}
 
 
@@ -257,7 +257,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #launcher .p-clock .incoming{z-index:2}
 #launcher .p-clock.showDate .timeFace:not(.incoming){display:none}
 #launcher .p-clock .timeFace:before{content:'';position:absolute;inset:0;background:radial-gradient(1px 1px at 23% 20%,#fff8,transparent 1px) 0 0/37px 57px}
-#launcher #switchKey,#lock small,.readyTray:after{border-radius:40px;padding:7px 15px;font:550 13px system-ui;background:#8883;backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 1px #fff5,0 2px 12px #0001}
+#launcher #switchKey,.readyTray:after{border-radius:40px;padding:7px 15px;font:550 13px system-ui;background:#8883;backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 1px #fff5,0 2px 12px #0001}
 #launcher #switchKey{margin:auto auto 8px;flex:none}
 #launcher #switchKey:not([hidden])+.p-dock{margin-top:0}
 #pane #grab{height:50px}
@@ -271,11 +271,11 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 
 
 
-#lock{position:absolute;inset:0;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:calc(env(safe-area-inset-top) + 9dvh) 0 max(5dvh,env(safe-area-inset-bottom));touch-action:none;border:0;background:radial-gradient(ellipse at top,#92b6df33,transparent 62%);color:inherit;user-select:none;-webkit-touch-callout:none}
-#lock span{font:580 21px system-ui;letter-spacing:-.04em}
-#lock time{font:660 clamp(84px,27vw,132px)/1 system-ui;letter-spacing:-.085em;padding-right:.08em;transform:scaleY(1.32);transform-origin:top;background:linear-gradient(160deg,currentColor,color-mix(in srgb,currentColor 48%,transparent));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 1px #fff3)}
-#lock small{margin-top:auto}
-#lock:after{content:'';margin-top:18px;background:currentColor;width:32%;height:5px;border-radius:8px}
+
+
+
+
+
 .locked #launcher{opacity:0;transition:none}
 #external{border:0;border-radius:32px;padding:24px 16px 16px;background:#f7f7facf;color:#111;width:min(86%,340px);text-align:center;backdrop-filter:blur(30px) saturate(180%);box-shadow:0 20px 70px #0003,inset 0 1px 1px white}
 #external::backdrop{background:#0005}
@@ -343,14 +343,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents .musicScene{background:radial-gradient(ellipse at 45% 10%,#295342,#121212 65%);color:white}
 #recents article{will-change:transform}
 #recents .resume:active{scale:1;filter:none}
-#lock{padding-top:max(7dvh,calc(env(safe-area-inset-top) + 14px));background:none;overflow:visible}
-#lock span{font:580 19px system-ui;letter-spacing:-.045em}
-#lock time{font:250 min(32vw,154px)/1 -apple-system,system-ui;letter-spacing:-.075em;transform:scale(.96,2.5);transform-origin:50% 0;background:linear-gradient(125deg,#fff8,transparent 36%,#ffffff50 65%,transparent),linear-gradient(175deg,currentColor,transparent 130%);background-clip:text;-webkit-background-clip:text;opacity:.58;-webkit-text-stroke:.6px #ffffff70;filter:drop-shadow(0 .6px .5px #fff8)}
-#lock small{position:relative;background:none;box-shadow:none;backdrop-filter:none;z-index:2;font-size:14px}
-#lock .lens{position:absolute;bottom:calc(max(5dvh,env(safe-area-inset-bottom)) + 16px);width:172px;height:46px;border-radius:48px;overflow:hidden;background-image:linear-gradient(110deg,#fff4,transparent 34%,#8881 64%,#fff3),linear-gradient(var(--grid-line) 2px,transparent 2px),linear-gradient(90deg,var(--grid-line) 2px,transparent 2px);background-size:100% 100%,50px 51px,49px 50px;backdrop-filter:blur(5px) saturate(165%);-webkit-backdrop-filter:blur(5px) saturate(165%);box-shadow:inset 0 1px 1px #fffd,inset 1px -2px 3px #fff8,inset 0 -4px 8px #0002,0 5px 14px #0002}
-#lock .lens:after{content:'';position:absolute;inset:1px;border-radius:inherit;background:radial-gradient(ellipse at bottom,#fff7,transparent 52%),linear-gradient(135deg,#fff9,transparent 18% 80%,#fff8);mask:linear-gradient(black,transparent 15% 78%,black)}
-#lock:after{height:5px;width:34%;box-shadow:0 1px 3px #0002}
-@media(max-height:650px){#lock time{transform:scale(.94,1.9)}}
+
+
+
+
+
+
+
+
 @media(prefers-reduced-motion:no-preference){#stage{transition:filter .16s linear}}
 
 #recents :is(.resume,.forget){color:white;border:none;background:none;font-family:system-ui;font-weight:600}
@@ -365,8 +365,47 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents [data-page=view] .mediaStill :is(img,canvas){object-fit:contain}
 #recents [data-page=view] strong{padding:15px}
 #recents .musicScene .snapshot{color:white;padding:9%}
-.playlistCover{position:relative;aspect-ratio:1;display:flex;flex-direction:column;justify-content:end;padding:8%;border-radius:12px;background:repeating-radial-gradient(circle at 92% 10%,transparent 0 11px,#aaffae52 12px 13px),linear-gradient(135deg,#1b9458,#122b24 70%);box-shadow:0 12px 26px #0004}
-.playlistCover img{position:absolute;top:5%;left:5%;width:18%}
-.playlistCover strong{font:800 42px/1 system-ui;letter-spacing:-.065em}
-.playlistCover small{margin-top:10px;letter-spacing:.1em;text-transform:uppercase}
+
+
+
+
 #recents .musicScene :is(h1,p){margin:18px 0 0}
+
+#lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;width:100%;height:100%;color:inherit;border:0;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));background-color:var(--wall-base);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px),linear-gradient(140deg,#98bafa21,transparent 58%);background-size:43px 43px,43px 43px,100% 100%;background-position:0 var(--lift,0px);border-radius:0 0 var(--curve,0px) var(--curve,0px);box-shadow:inset 0 -1px 1px #fff8,0 9px 19px #0002;overflow:hidden;touch-action:none;user-select:none;-webkit-touch-callout:none;will-change:transform}
+#lock.settling{transition:transform var(--duration,370ms) cubic-bezier(.21,.7,.23,1),background-position var(--duration,370ms) cubic-bezier(.21,.7,.23,1),border-radius .32s}
+#lock span{font:590 20px system-ui;letter-spacing:-.04em}
+#lock time{display:block;width:min(99%,52dvh);margin-top:-1.2dvh}
+#lock svg{width:100%;overflow:visible}
+#lock text{font:360 396px -apple-system,system-ui,sans-serif;letter-spacing:-14px;stroke:#ffffff52;stroke-width:1px}
+#lock .rim{position:absolute;inset:0;border-radius:inherit;opacity:0;box-shadow:inset 0 -1px 1px #ffffffe0,inset 0 -5px 9px #ffffff36,inset 0 -9px 16px #10234320;background:linear-gradient(var(--grid-line) 2px,transparent 2px),linear-gradient(90deg,var(--grid-line) 2px,transparent 2px),linear-gradient(130deg,#fff9,transparent 16% 80%,#fff8);background-size:47px 53px,47px 53px,cover;background-position:center var(--lift,0px);mask-image:linear-gradient(transparent calc(100% - 40px),black);pointer-events:none}
+#lock.settling .rim{transition:opacity .32s}
+#lock:after{content:'';position:relative;margin-top:auto;flex:none;width:35%;height:5px;border-radius:10px;background:currentColor}
+#wall .p-sign{top:68%;width:54%;left:23%;opacity:.045}
+#launcher :is(.p-icons,.p-dock) button{touch-action:none;-webkit-touch-callout:none;user-select:none}
+#launcher :is(.p-icons,.p-dock) img{pointer-events:none;-webkit-user-drag:none}
+#launcher.sorting :is(.p-icons,.p-dock) button:not(.picked){animation:wobble .22s infinite alternate}
+#launcher.sorting .picked{position:relative;z-index:6;filter:drop-shadow(0 12px 10px #0005);scale:1}
+#launcher.sorting .target{background:#8884;border-radius:20px}
+#launcher.sorting .p-dock:has(.picked){z-index:8;overflow:visible}
+@keyframes wobble{from{rotate:-2deg}to{rotate:2deg}}
+#pane[data-page=settings] h2{margin:10px 22px 0;font-size:18px}
+#pane[data-page=settings] .p-themes{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font-size:13px}
+.prefs{margin:12px 18px;background:#8881;border-radius:20px;padding:0 15px}
+.prefs :is(label,button){display:flex;justify-content:space-between;align-items:center;padding:16px 0;border:none;border-bottom:1px solid var(--hairline);background:none}
+.prefs button{color:var(--accent);border:0}
+.prefs input{appearance:none;background:#8886;width:48px;height:28px;border-radius:22px;padding:3px;margin:0}
+.prefs input:before{content:'';display:block;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 2px 4px #0002}
+.prefs input:checked{background:#34c759}
+.prefs input:checked:before{translate:20px}
+#pane[data-page=spotify],#pane #musicHost,#musicHost iframe{background:#121212;color-scheme:dark;border:0;border-radius:0}
+#musicHost iframe{width:calc(100% + 6px);height:calc(100% + 6px);margin:-3px}
+#pane.musicPreview{position:absolute;z-index:12;transform-origin:0 0;border-radius:46px;pointer-events:none;padding:0;box-shadow:none}
+#pane.musicPreview :is(header,#grab){display:none}
+#pane .message-search-wrap{display:flex;align-items:center;height:46px;padding:0 15px;border:1px solid var(--hairline);background:var(--hover-surface);box-shadow:none;gap:9px}
+#pane .message-search-wrap span{display:flex;align-items:center;color:var(--window-muted)}
+#pane .message-search-wrap input{appearance:none;flex:1;min-width:0;padding:0;margin:0;border:0;box-shadow:none;background:none;font:17px system-ui;color:var(--window-text)}
+#recents article{scroll-snap-stop:always}
+#recents{overflow-anchor:none;scroll-behavior:auto}
+#recents .snapshot.detail .chat-pane{display:flex;flex-direction:column}
+#recents .snapshot.detail .note-editor{display:block}
+#recents .snapshot.detail .notes-scroll{overflow:hidden}
