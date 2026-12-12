@@ -32,6 +32,8 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await tap('Older Landscape Photo');
   await expect(page.locator('.p-view img')).toHaveCSS('object-fit','contain');
   await tap('Previous');
+  await expect(page.locator('.p-view video')).toHaveJSProperty('muted',true);
+  await expect(page.locator('.p-view video')).toHaveJSProperty('autoplay',true);
   await expect(page.locator('.p-view video')).toHaveCSS('object-fit','contain');
   await page.goBack();
   await expect(page.locator('.p-tiles')).toBeVisible();
@@ -190,9 +192,12 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
     await page.mouse.up();
   }
   await expect(page.locator('.dateCard')).toHaveCSS('color','rgb(18, 18, 20)');
-  await page.locator('[data-go=tiktok]').click();
-  await expect(page.locator('dialog a')).toHaveAttribute('href',/tiktok/);
-  await page.getByText('Cancel',{exact:true}).click();
+  await expect(page.locator('.p-dock .p-label').first()).toHaveCSS('user-select','none');
+  await page.route('https://www.instagram.com/**',r=>r.fulfill({body:'Profile'}));
+  await page.locator('[data-go=instagram]').click();
+  await page.locator('[data-profile="2"]').click();
+  await expect(page.locator('.profileBrowser iframe')).toHaveAttribute('src',/rizzaheer\/embed/);
+  await page.locator('#grab').click();
   await page.locator('[data-go=settings]').click();
   await page.locator('[data-color=forest]').click();
   await expect(page.locator('#pane')).toHaveCSS('background-color','rgb(30, 30, 32)');
@@ -247,6 +252,8 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await expect(player).toHaveAttribute('data-session','playing');
   expect(loads).toBe(1);
   await page.locator('#recents').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await expect(page.locator('#musicHost')).toHaveAttribute('inert','');
+  expect(await page.evaluate(()=>!!document.elementFromPoint(190,450).closest('.resume'))).toBeTruthy();
   const box=await card.boundingBox();
   await page.mouse.move(190,450);await page.mouse.down();await page.mouse.move(190,350,{steps:8});
   expect((await card.boundingBox()).y).toBeLessThan(box.y-70);
@@ -300,7 +307,8 @@ async function unlock(page){
 test('lock resists taps, app order persists, and closing contracts continuously',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  await expect(page.locator('#lock svg path')).toHaveCount(/[0-9]{2}:/.test(await page.locator('#lock time').getAttribute('aria-label'))?5:4);
+  await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
+  await expect(page.locator('#lock')).toHaveCSS('background-image','none');
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
@@ -319,6 +327,7 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.reload();await expect(icons.first()).toHaveAttribute('data-go','work');
   await page.locator('[data-go=settings]').click();
   await page.locator('[data-reset]').click();
+  await expect(page.locator('[data-reset]')).toHaveText('Reset Home Screen Layout');
   await expect(icons.first()).toHaveAttribute('data-go','about');
   await page.locator('#grab').click();
   await page.waitForFunction(()=>document.querySelector('#pane').getAnimations().some(a=>a.effect.getTiming().fill==='forwards'));
