@@ -143,6 +143,13 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await expect(page.locator('#launcher')).not.toHaveClass(/preparing/);
   await swipe(clock,55);
   await expect(clock.locator('.dateCard')).toBeVisible();
+  await clock.click();
+  await page.locator('[data-day="15"]').click();
+  await expect(page.locator('.day-detail')).toContainText('15');
+  await page.getByRole('button',{name:'Next month'}).click();
+  await expect(page.locator('[data-day="1"]')).toHaveAttribute('aria-pressed','true');
+  await page.goBack();
+  await expect(page.locator('#pane')).toBeHidden();
   await page.locator('[data-go="messages"]').click();
   await page.locator('[data-message-thread="riz"]').click();
   const draft=page.locator('[data-message-input]');

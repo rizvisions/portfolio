@@ -49,9 +49,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const external=url=>window.open(url,'_blank','noopener');
   const title=t=>'<h1>'+esc(t)+'</h1>';
   const row=(key,label,sub='')=>'<button class="p-row" data-go="'+key+'"><span>'+esc(label)+'<small>'+esc(sub)+'</small></span>›</button>';
+  let selectedDay=new Date();
   function calendar(){
     const y=month.getFullYear(),m=month.getMonth(),today=new Date();
-    return '<div class="p-month"><button data-month="-1" aria-label="Previous month">‹</button><b>'+month.toLocaleString('en-US',{month:'long',year:'numeric'})+'</b><button data-month="1" aria-label="Next month">›</button></div><div class="p-days">'+[...'SMTWTFS'].map(d=>'<small>'+d+'</small>').join('')+'<i></i>'.repeat(new Date(y,m,1).getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<span class="'+(new Date(y,m,i+1).toDateString()===today.toDateString()?'now':'')+'">'+(i+1)+'</span>').join('')+'</div><button class="p-action" data-month="0">Today</button>';
+    return '<div class="p-month"><button data-month="-1" aria-label="Previous month">‹</button><b>'+month.toLocaleString('en-US',{month:'long',year:'numeric'})+'</b><button data-month="1" aria-label="Next month">›</button></div><div class="p-days">'+[...'SMTWTFS'].map(d=>'<small>'+d+'</small>').join('')+'<i></i>'.repeat(new Date(y,m,1).getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<button data-day="'+(i+1)+'" aria-pressed="'+(new Date(y,m,i+1).toDateString()===selectedDay.toDateString())+'" class="'+(new Date(y,m,i+1).toDateString()===today.toDateString()?'now':'')+'">'+(i+1)+'</button>').join('')+'</div><div class="day-detail">'+selectedDay.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+'</div><button class="p-action" data-month="0">Today</button>';
   }
   function tiles(items){
     list=items.filter(m=>m.src);
@@ -160,7 +161,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(!app||!page)return;
     const preview=document.createElement('div');
     preview.className='snapshot';
-    if(!['messages','notes','spotify'].includes(app)&&page!=='view')preview.append(...Array.from(body.children,n=>n.cloneNode(true)));
+    if(!['messages','notes','spotify','view'].includes(page)&&!history.state?.detail)preview.append(...Array.from(body.children,n=>n.cloneNode(true)));
     preview.querySelectorAll('video,iframe,form,input,textarea,[contenteditable],.chat-body,.note-editor,script').forEach(el=>el.remove());
     preview.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
     preview.inert=true;
@@ -171,7 +172,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const tray=document.createElement('section');
   tray.id='recents';tray.hidden=true;tray.setAttribute('aria-label','App switcher');root.append(tray);
   function hideTray(){
-    tray.hidden=true;tray.replaceChildren();home.inert=false;root.classList.remove('switching');
+    tray.hidden=true;tray.scrollLeft=0;tray.replaceChildren();home.inert=false;root.classList.remove('switching');
   }
   function showTray(){
     hideTray();
@@ -189,7 +190,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"]');
         go(id);
         if(item.page==='view'&&item.list.length){list=item.list;index=item.index;go('view')}
-        else if(item.page!==id&&projects[item.page])go(item.page);
+        else if(item.page!==id&&(projects[item.page]||names[item.page]||item.page==='job'))go(item.page);
         else if(item.detail&&id==='messages')q('[data-message-thread="'+(item.thread||'riz')+'"]')?.click();
         else if(item.detail&&id==='notes')q('[data-note-id][aria-current="true"]')?.click();
       };
@@ -203,6 +204,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         startY=null;card.style.translate='';
       };
     }
+    tray.scrollLeft=0;
     animate(tray,[{opacity:0,transform:'scale(.93)'},{opacity:1,transform:'none'}],210);
   }
   tray.onclick=e=>{if(e.target===tray)hideTray()};
@@ -246,7 +248,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const motion=animate(glyph,opening?[dest,{opacity:0,offset:.38},expanded]:[expanded,{opacity:0,offset:.57},{opacity:1,offset:.92},dest],duration);
       const copy=glyph;motion.onfinish=()=>copy.remove();
     }
-    const mid={offset:opening?.46:.36,borderRadius:'52px',clipPath:'inset(0px 0 round 52px)',opacity:1};
+    const mid={offset:opening ? .46 : .36,borderRadius:'52px',clipPath:'inset(0px 0 round 52px)',opacity:1};
     return animate(pane,opening?[icon,mid,full]:[start,mid,icon],duration);
   }
   function resetCard(){
@@ -269,7 +271,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(anim)anim.onfinish=end;else end();
       return;
     }
-    if(!tray.hidden)hideTray();
+    if(!tray.hidden){hideTray();home.inert=true;}
     pane.inert=false;pane.hidden=false;
     pane.dataset.page=page;
     tint(true);
@@ -363,7 +365,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(d.external)return external(d.external);
     if(d.go||d.app)return go(d.go||d.app);
     if(d.color)return theme(d.color);
-    if(d.month!=null){month=+d.month?new Date(month.getFullYear(),month.getMonth()+Number(d.month),1):new Date();draw();}
+    if(d.day||d.month!=null){
+      if(d.day)selectedDay=new Date(month.getFullYear(),month.getMonth(),Number(d.day));
+      else selectedDay=month=+d.month?new Date(month.getFullYear(),month.getMonth()+Number(d.month),1):new Date();
+      draw();
+      if(+d.month)animate(q('.p-days'),[{transform:'translateX('+Number(d.month)*35+'%)',opacity:.25},{transform:'none',opacity:1}],245);
+    }
     if(d.pic!=null){if(page==='view')return step(Number(d.pic)-index);photoRect=b.getBoundingClientRect();index=Number(d.pic);go('view');}
     if(d.step)return step(Number(d.step));
     if(d.filter){filter=d.filter;offset=0;draw();}

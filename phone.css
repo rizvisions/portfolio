@@ -236,3 +236,13 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .snapshot .p-row{display:flex;width:100%;justify-content:space-between;padding:15px 5px;text-align:left;border-bottom:1px solid var(--hairline)!important}
 .snapshot .p-row small{display:block}
 .snapshot .p-filters [aria-pressed=true]{background:#8883!important}
+
+#pane .p-days button{width:39px;height:39px;margin:auto;border:0;background:none;color:inherit;border-radius:50%;font:500 18px system-ui}
+#pane .p-days button.now{color:#fa4240}
+#pane .p-days button[aria-pressed=true]{background:var(--window-text);color:var(--window-content)}
+#pane .p-days button.now[aria-pressed=true]{background:#fa4240;color:white}
+#pane .day-detail{margin:12px 20px 0;border-top:1px solid var(--hairline);padding:18px 0 8px;font-weight:600;font-size:20px}
+#pane[data-page=calendar] .p-month b{font-size:24px;letter-spacing:-.04em}
+#pane[data-page=calendar] :is(.p-action,.p-month button){color:#ed4240}
+#recents .snapshot button{pointer-events:none}
+#recents .p-days button{padding:0}
