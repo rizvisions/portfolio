@@ -1969,6 +1969,7 @@
 
   function wireMessages(win){
     const threads={
+      studio:{name:"Rizvisions Studio",avatar:"RV",messages:[{side:"in",text:"Which shots made the cut?"},{side:"out",text:"Check the Desktop collection in Photos."}]},
       riz:{name:"Riz",avatar:"R",messages:[{side:"in",text:"Hey — welcome to Rizvisions."},{side:"out",text:"What’s the best way to reach you?"},{side:"in",text:"LinkedIn for work. Instagram for everything else."}]},
       parker:{name:"Parker",avatar:"P",messages:[{side:"in",text:"Back to work?"},{side:"out",text:"I’m literally inside a portfolio website."},{side:"in",text:"That wasn’t a no."}]}
     };

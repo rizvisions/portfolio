@@ -3881,3 +3881,32 @@ button.conversation.active { background: #087dff; color: #fff; }
 .mac-window[data-app-window="terminal"] .war-victory button { color:#b8c9bd; border-color:#596e5f; background:#142119; font-size:14px; margin:14px 12px 0 0; }
 .mac-window[data-app-window="terminal"] .war-end-cursor { animation:terminal-caret 1.2s steps(2,start) infinite; }
 @media (prefers-reduced-motion:reduce) { .mac-window[data-app-window="terminal"] .war-troop-delta,.mac-window[data-app-window="terminal"] .war-end-cursor { animation:none; } }
+
+/* Keep window materials independent of the desktop glass. */
+.os:is([data-wallpaper="maroon"],[data-wallpaper="forest"]) :is(.mac-window,#pane,#recents) {
+
+  --accent: #0a84ff;
+  --popover-glass: rgba(40,40,43,.9);
+  --window-surface: rgba(38,38,41,.985);
+  --window-chrome-top: rgba(55,55,58,.98);
+  --window-chrome-bottom: rgba(39,39,42,.96);
+  --window-content: #1e1e20;
+  --window-text: #f5f5f7;
+  --window-muted: #a9a9af;
+  --hairline: rgba(255,255,255,.13);
+
+
+  --surface-1: rgba(40,40,43,.94);
+  --surface-2: rgba(30,30,33,.91);
+  --surface-3: rgba(61,61,65,.73);
+  --sidebar-surface: rgba(31,31,34,.82);
+  --field-surface: rgba(255,255,255,.09);
+  --hover-surface: rgba(255,255,255,.09);
+  --glass-highlight: rgba(255,255,255,.16);
+  --glass-shadow: rgba(0,0,0,.52);
+  --photo-bg: #09090a;
+  color-scheme: dark;
+
+  --window-bg:var(--window-content);
+  --blue:var(--accent);
+}
