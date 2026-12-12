@@ -5,6 +5,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await page.setViewportSize(info.project.name==='compact-mac'?{width:320,height:568}:{width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
+  await page.locator('#lock').click();
   const tap=name=>page.getByRole('button',{name,exact:true}).click();
   await expect(page.locator('#focusIntro')).toBeHidden();
   await expect(page.locator('#launcher [data-go="terminal"]')).toHaveCount(0);
@@ -38,6 +39,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
 test('phone wallpaper persists between visits',async ({page})=>{
   await page.setViewportSize({width:375,height:667});
   await page.goto('/');
+  await page.locator('#lock').click();
   await page.getByRole('button',{name:'Settings'}).click();
   await page.getByRole('button',{name:'Maroon'}).click();
   await page.reload();
@@ -48,6 +50,7 @@ test('failed discovery does not substitute stock media',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.route('**/supabase-config.js*',route=>route.abort());
   await page.goto('/');
+  await page.locator('#lock').click();
   await page.locator('.p-dock [data-go="photos"]').click();
   await expect(page.getByText('Try again')).toBeVisible();
   await expect(page.locator('.p-tiles button')).toHaveCount(0);
@@ -57,6 +60,7 @@ test('desktop picks open in their own order and return home',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
+  await page.locator('#lock').click();
   await page.locator('#launcher [data-go="photos"]').click();
   await page.locator('[data-filter="desktop"]').click();
   await expect(page.locator('.p-tiles button')).toHaveCount(3);
@@ -74,6 +78,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   await installDeterministicMedia(page);
   await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
   await page.goto('/');
+  await page.locator('#lock').click();
   const pane=page.locator('#pane'),grab=page.locator('#grab');
   const checkTint=async selector=>{
     const color=await page.locator(selector).evaluate(n=>getComputedStyle(n).backgroundColor);
@@ -131,6 +136,7 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
+  await page.locator('#lock').click();
   const swipe=async(node,dy,hold=false)=>{
     const r=await node.boundingBox();
     const x=r.x+r.width/2,y=r.y+r.height/2;
@@ -167,4 +173,36 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await page.getByRole('button',{name:'Resume Messages'}).click();
   await expect(draft).toHaveValue('draft stays here');
   await expect(draft).toBeVisible();
+});
+
+test('unlock, live widget tracking, neutral materials and external handoff',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  await page.mouse.move(175,650);await page.mouse.down();await page.mouse.move(175,470);await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);
+  for(const id of ['.p-clock','#feature']){
+    const widget=page.locator(id);
+    if(id==='#feature')await expect(widget).toHaveAttribute('aria-label',/^Open /);
+    const r=await widget.boundingBox();
+    await page.mouse.move(r.x+65,r.y+100);await page.mouse.down();await page.mouse.move(r.x+65,r.y+45);
+    await expect(widget.locator('.incoming')).toBeVisible();
+    await page.mouse.up();
+  }
+  await expect(page.locator('.dateCard')).toHaveCSS('color','rgb(18, 18, 20)');
+  await page.locator('[data-go=tiktok]').click();
+  await expect(page.locator('dialog a')).toHaveAttribute('href',/tiktok/);
+  await page.getByText('Cancel',{exact:true}).click();
+  await page.locator('[data-go=settings]').click();
+  await page.locator('[data-color=forest]').click();
+  await expect(page.locator('#pane')).toHaveCSS('background-color','rgb(30, 30, 32)');
+  await page.locator('#grab').click();
+  await page.locator('[data-go=messages]').click();
+  await expect(page.locator('[data-message-compose]')).toHaveCount(0);
+  await page.locator('[data-message-thread=studio]').click();
+  await expect(page.locator('.chat-body')).toContainText('Which shots');
+  await page.locator('#grab').click();
+  await page.locator('#switchKey').click();
+  await expect(page.locator('#recents article')).toHaveCount(2);
+  await expect(page.locator('#stage')).toHaveCSS('filter','blur(12px)');
 });
