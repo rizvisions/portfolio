@@ -409,3 +409,5 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents .snapshot.detail .chat-pane{display:flex;flex-direction:column}
 #recents .snapshot.detail .note-editor{display:block}
 #recents .snapshot.detail .notes-scroll{overflow:hidden}
+
+#lock:active,#recents .resume:active{scale:1;filter:none}
