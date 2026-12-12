@@ -196,7 +196,7 @@
         ...clone(DEFAULT_STATE), ...parsed,
         icons: { ...clone(defaultIcons), ...(parsed.icons || {}) },
         photos: { ...clone(defaultPhotos), ...(parsed.photos || {}) },
-        widget: { ...clone(defaultWidget), ...(parsed.widget || {}) },
+        widget: { ...(parsed.widget || {}) },
         windowPlacementVersion: 2,
         windows: windowPlacementVersion >= 2 ? (parsed.windows || {}) : {},
         dock: normalizeDock(parsed.dock || DEFAULT_DOCK),
