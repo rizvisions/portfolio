@@ -39,3 +39,25 @@ test('phone wallpaper persists between visits',async ({page})=>{
   await page.reload();
   await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','maroon');
 });
+
+test('failed discovery does not substitute stock media',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.route('**/supabase-config.js*',route=>route.abort());
+  await page.goto('/');
+  await page.locator('.p-dock [data-go="photos"]').click();
+  await expect(page.getByText('Try again')).toBeVisible();
+  await expect(page.locator('.p-tiles button')).toHaveCount(0);
+  await expect(page.locator('#launcher img[src*="assets/photos/"]')).toHaveCount(0);
+});
+test('desktop picks open in their own order and return home',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  await page.locator('#launcher [data-go="photos"]').click();
+  await page.locator('[data-filter="desktop"]').click();
+  await expect(page.locator('.p-tiles button')).toHaveCount(3);
+  await page.locator('.p-tiles button').first().click();
+  await expect(page.locator('.p-view video')).toBeVisible();
+  await page.locator('#p-home').click();
+  await expect(page.locator('#feature')).toBeVisible();
+});

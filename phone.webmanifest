@@ -1,0 +1,15 @@
+{
+  "name": "Rizvisions",
+  "short_name": "Rizvisions",
+  "start_url": "./?phone",
+  "display": "standalone",
+  "background_color": "#f6f6f5",
+  "theme_color": "#f6f6f5",
+  "icons": [
+    {
+      "src": "assets/icons/macos/rizvisions.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}
