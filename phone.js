@@ -5,7 +5,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const root=document.querySelector('#os');
   root.classList.add('pocket');
   root.innerHTML=`<div id="wall" aria-hidden="true"><img class="p-sign" alt="" src="assets/brand/rizvisions-wordmark-black.png"></div><main id="launcher"><div class="p-stack">
-    <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Chicago</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"><span>Photos</span></button></div>
+    <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Chicago</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"><img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png"></button></div>
     <div class="p-icons"></div></div>
     <nav class="p-dock" aria-label="Dock"></nav></main>
     <section id="pane" hidden><header><button id="p-back"></button><strong></strong></header><div class="window-body"></div><button id="grab" aria-label="Go to home screen"></button></section>`;
@@ -17,6 +17,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   q('.p-icons').innerHTML=Object.keys(names).slice(0,8).map(icon).join('');
   q('.p-dock').innerHTML=Object.keys(names).slice(8).map(icon).join('');
+  // Decode the launcher as one layer; a slow icon cannot block navigation.
+  home.classList.add('preparing');
+  const artwork=[...home.querySelectorAll('img')];
+  artwork.forEach(img=>{img.fetchPriority='high'});
+  Promise.race([Promise.allSettled(artwork.map(img=>img.decode())),new Promise(done=>setTimeout(done,650))])
+    .then(()=>home.classList.remove('preparing'));
   function tick(){
     const now=new Date(), fmt=opts=>now.toLocaleString('en-US',{timeZone:'America/Chicago',...opts});
     q('.p-clock strong').textContent=fmt({hour:'numeric',minute:'2-digit',hour12:true});
@@ -43,9 +49,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const external=url=>window.open(url,'_blank','noopener');
   const title=t=>'<h1>'+esc(t)+'</h1>';
   const row=(key,label,sub='')=>'<button class="p-row" data-go="'+key+'"><span>'+esc(label)+'<small>'+esc(sub)+'</small></span>›</button>';
+  let selectedDay=new Date();
   function calendar(){
     const y=month.getFullYear(),m=month.getMonth(),today=new Date();
-    return '<div class="p-month"><button data-month="-1" aria-label="Previous month">‹</button><b>'+month.toLocaleString('en-US',{month:'long',year:'numeric'})+'</b><button data-month="1" aria-label="Next month">›</button></div><div class="p-days">'+[...'SMTWTFS'].map(d=>'<small>'+d+'</small>').join('')+'<i></i>'.repeat(new Date(y,m,1).getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<span class="'+(new Date(y,m,i+1).toDateString()===today.toDateString()?'now':'')+'">'+(i+1)+'</span>').join('')+'</div><button class="p-action" data-month="0">Today</button>';
+    return '<div class="p-month"><button data-month="-1" aria-label="Previous month">‹</button><b>'+month.toLocaleString('en-US',{month:'long',year:'numeric'})+'</b><button data-month="1" aria-label="Next month">›</button></div><div class="p-days">'+[...'SMTWTFS'].map(d=>'<small>'+d+'</small>').join('')+'<i></i>'.repeat(new Date(y,m,1).getDay())+Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>'<button data-day="'+(i+1)+'" aria-pressed="'+(new Date(y,m,i+1).toDateString()===selectedDay.toDateString())+'" class="'+(new Date(y,m,i+1).toDateString()===today.toDateString()?'now':'')+'">'+(i+1)+'</button>').join('')+'</div><div class="day-detail">'+selectedDay.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+'</div><button class="p-action" data-month="0">Today</button>';
   }
   function tiles(items){
     list=items.filter(m=>m.src);
@@ -58,12 +65,15 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   const feature=q('#feature'), reduced=matchMedia('(prefers-reduced-motion:reduce)');
   let picks=[],slot=-1,shown=null,loading=false;
-  function rotate(attempt=0){
+  let ticket=0;
+  function rotate(attempt=0,dir=1){
     if(!picks.length||attempt>=picks.length)return;
-    slot=(slot+1)%picks.length;
+    const key=++ticket;
+    slot=(slot+dir+picks.length)%picks.length;
     const item=picks[slot],video=item.type==='video';
     const frame=document.createElement(video&&!item.poster?'video':'img');
     function ready(){
+      if(key!==ticket)return;
       shown=item;
       feature.setAttribute('aria-label','Open '+item.displayName);
       feature.replaceChildren(frame);
@@ -71,9 +81,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       animate(frame,[{opacity:.3},{opacity:1}],380);
     }
     frame.onerror=()=>{
-      frame.onerror=()=>rotate(attempt+1);
+      if(key!==ticket)return;
+      frame.onerror=()=>{if(key===ticket)rotate(attempt+1)};
       if(item.poster&&!video)frame.src=item.src;
-      else if(item.poster&&video){picks[slot]={...item,poster:''};slot--;rotate(attempt);}
+      else if(item.poster&&video){picks[slot]={...item,poster:''};slot=(slot+dir*-1+picks.length)%picks.length;rotate(attempt,dir);}
       else rotate(attempt+1);
     };
     if(frame.tagName==='VIDEO'){
@@ -82,6 +93,30 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }else{frame.alt='';frame.onload=ready;frame.src=item.poster||item.src;}
   }
   setInterval(()=>{if(!document.hidden&&!page&&!reduced.matches&&picks.length>1&&!feature.matches(':active'))rotate()},12000);
+  function stack(button,change){
+    let point,suppress=false;
+    button.addEventListener('pointerdown',e=>{
+      point=e.clientY;suppress=false;button.setPointerCapture(e.pointerId);
+    });
+    button.addEventListener('pointercancel',()=>point=null);
+    button.addEventListener('pointerup',e=>{
+      if(point===null)return;
+      const dy=e.clientY-point;point=null;
+      if(Math.abs(dy)<25)return;
+      suppress=true;change(dy<0?1:-1);
+      animate(button,[{transform:'scale(.94)'},{transform:'none'}],260);
+    });
+    button.addEventListener('click',e=>{if(suppress&&e.detail)e.stopPropagation()},true);
+  }
+  stack(feature,dir=>rotate(0,dir));
+  const clock=q('.p-clock');
+  const dateCard=document.createElement('span');
+  dateCard.className='dateCard';clock.append(dateCard);
+  stack(clock,()=>{
+    const date=new Date(),fmt=options=>date.toLocaleString('en-US',{timeZone:'America/Chicago',...options});
+    dateCard.innerHTML='<b>'+fmt({weekday:'long'})+'</b><strong>'+fmt({day:'numeric'})+'</strong>'+fmt({month:'long',year:'numeric'});
+    clock.classList.toggle('showDate');
+  });
   function content(){
     if(projects[page]&&page!=='parker'||page==='job'){
       const id=page==='job'?'parker':page,p=projects[id];
@@ -116,9 +151,63 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   let leaving=false,ignoreTap=false;
   function closeApp(){
     if(!page||leaving)return;
+    remember();
     leaving=true;
     history.go(-depth);
   }
+  const recents=new Map();
+  let app='',speed=0,hold,showAfter=false;
+  function remember(){
+    if(!app||!page)return;
+    const preview=document.createElement('div');
+    preview.className='snapshot';
+    if(!['messages','notes','spotify','view'].includes(page)&&!history.state?.detail)preview.append(...Array.from(body.children,n=>n.cloneNode(true)));
+    preview.querySelectorAll('video,iframe,form,input,textarea,[contenteditable],.chat-body,.note-editor,script').forEach(el=>el.remove());
+    preview.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+    preview.inert=true;
+    recents.delete(app);
+    recents.set(app,{preview,offset:body.scrollTop,filter,page,index,list,detail:history.state?.detail,thread:history.state?.thread});
+    if(recents.size>8)recents.delete(recents.keys().next().value);
+  }
+  const tray=document.createElement('section');
+  tray.id='recents';tray.hidden=true;tray.setAttribute('aria-label','App switcher');root.append(tray);
+  function hideTray(){
+    tray.hidden=true;tray.scrollLeft=0;tray.replaceChildren();home.inert=false;root.classList.remove('switching');
+  }
+  function showTray(){
+    hideTray();
+    if(!recents.size)return;
+    home.inert=true;root.classList.add('switching');tray.hidden=false;
+    for(const [id,item] of [...recents].reverse()){
+      const card=document.createElement('article');
+      card.innerHTML='<button class="resume" aria-label="Resume '+esc(names[id])+'"><span>'+esc(names[id])+'</span></button><button class="forget" aria-label="Dismiss '+esc(names[id])+'">×</button>';
+      const resume=card.firstChild,forget=card.lastChild;
+      const scene=document.createElement('div');scene.className='scene';
+      scene.append(item.preview);resume.append(scene);tray.append(card);
+      item.preview.scrollTop=item.offset;
+      if(!item.preview.textContent.trim()||item.detail||id==='spotify')scene.innerHTML='<b>'+icon(id).replace(/<button[^>]*>|<\/button>/g,'')+'</b>';
+      resume.onclick=()=>{
+        hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"]');
+        go(id);
+        if(item.page==='view'&&item.list.length){list=item.list;index=item.index;go('view')}
+        else if(item.page!==id&&(projects[item.page]||names[item.page]||item.page==='job'))go(item.page);
+        else if(item.detail&&id==='messages')q('[data-message-thread="'+(item.thread||'riz')+'"]')?.click();
+        else if(item.detail&&id==='notes')q('[data-note-id][aria-current="true"]')?.click();
+      };
+      forget.onclick=()=>{recents.delete(id);if(id==='messages')messages=null;card.remove();if(!recents.size)hideTray()};
+      let startY;
+      resume.onpointerdown=e=>{startY=e.clientY;resume.setPointerCapture(e.pointerId)};
+      resume.onpointermove=e=>{if(startY!=null)card.style.translate='0 '+Math.min(0,e.clientY-startY)+'px'};
+      resume.onpointercancel=()=>{startY=null;card.style.translate=''};
+      resume.onpointerup=e=>{
+        if(startY!=null&&startY-e.clientY>70){resume.onclick=null;forget.click()}
+        startY=null;card.style.translate='';
+      };
+    }
+    tray.scrollLeft=0;
+    animate(tray,[{opacity:0,transform:'scale(.93)'},{opacity:1,transform:'none'}],210);
+  }
+  tray.onclick=e=>{if(e.target===tray)hideTray()};
   function iconFrame(){
     const box=root.getBoundingClientRect();
     const target=origin?.querySelector('img,.p-date,.p-tiktok')||origin;
@@ -134,7 +223,36 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const style=getComputedStyle(pane);
     return {transform:style.transform,borderRadius:style.borderRadius,clipPath:style.clipPath==='none'?full.clipPath:style.clipPath,opacity:style.opacity};
   }
+  let glyph;
+  function depthEffect(amount){
+    if(reduced.matches)return;
+    home.style.filter=amount?'blur('+(amount*8)+'px)':'';
+    home.style.transform=amount?'scale('+(1+.065*amount)+')':'';
+  }
+  function fly(opening,start){
+    if(reduced.matches)return;
+    home.getAnimations().forEach(a=>a.cancel());
+    const backdrop={filter:getComputedStyle(home).filter,transform:getComputedStyle(home).transform};
+    depthEffect(0);
+    const icon=iconFrame();
+    const duration=opening?370:Math.max(275,405-Math.min(130,speed*70));
+    speed=0;
+    const soft={filter:'blur(8px)',transform:'scale(1.065)'},sharp={filter:'blur(0px)',transform:'scale(1)'};
+    animate(home,opening?[sharp,soft]:[backdrop,{...soft,offset:.22},sharp],opening?280:duration+80);
+    const art=origin?.querySelector('img,.p-date');
+    if(art&&origin!==feature){
+      glyph=art.cloneNode(true);
+      glyph.classList.add('flight');glyph.setAttribute('aria-hidden','true');root.append(glyph);
+      const dest={transform:icon.transform,opacity:1};
+      const expanded={transform:opening?full.transform:start.transform,opacity:0};
+      const motion=animate(glyph,opening?[dest,{opacity:0,offset:.38},expanded]:[expanded,{opacity:0,offset:.57},{opacity:1,offset:.92},dest],duration);
+      const copy=glyph;motion.onfinish=()=>copy.remove();
+    }
+    const mid={offset:opening ? .46 : .36,borderRadius:'52px',clipPath:'inset(0px 0 round 52px)',opacity:1};
+    return animate(pane,opening?[icon,mid,full]:[start,mid,icon],duration);
+  }
   function resetCard(){
+    glyph?.remove();clearTimeout(hold);
     pane.getAnimations().forEach(a=>a.cancel());
     pane.style.transform=pane.style.borderRadius=pane.style.clipPath='';
   }
@@ -148,10 +266,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       pane.inert=true;
       const end=()=>{if(!page){pane.hidden=true;body.replaceChildren()}};
       body.querySelectorAll('video').forEach(v=>v.pause());
-      const anim=animate(pane,[start,{offset:.32,borderRadius:'50px',clipPath:'inset(0px 0 round 50px)',opacity:1},iconFrame()],355);
+      const anim=fly(false,start);
+      if(showAfter){showAfter=false;showTray()}
       if(anim)anim.onfinish=end;else end();
       return;
     }
+    if(!tray.hidden){hideTray();home.inert=true;}
     pane.inert=false;pane.hidden=false;
     pane.dataset.page=page;
     tint(true);
@@ -188,13 +308,16 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   function go(id){
     if(id==='parker'||id==='tiktok')return external(id==='parker'?'https://heyparker.ai/':'https://www.tiktok.com/@riz.com');
+    if(!page)app=id==='view'?'photos':id;
     history.replaceState({page,depth,offset:body.scrollTop,filter},'');
     if(page)positions.set(page,body.scrollTop);
     page=id;depth++;offset=positions.get(page)||0;
     if(id==='photos'){filter='all';offset=0;}
+    const previous=recents.get(id);
+    if(depth===1&&previous?.page===id){offset=previous.offset;filter=previous.filter;}
     history.pushState({page,depth,offset,filter,index},'');
     draw();
-    if(depth===1)animate(pane,[iconFrame(),{offset:.52,opacity:1,borderRadius:'42px',clipPath:'inset(0px 0 round 42px)'},full],370);
+    if(depth===1)fly(true);
     else if(id==='view')animate(q('.p-view'),[small(photoRect),{transform:'none',opacity:1}]);
     else animate(body,[{transform:'translateX(45%)',opacity:0},{transform:'none',opacity:1}]);
   }
@@ -225,7 +348,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   root.addEventListener('click',e=>{
     const b=e.target.closest('button,[data-external]');
-    if(!b)return;
+    if(!b||tray.contains(b))return;
     const d=b.dataset;
     if(!page)origin=b;
 
@@ -242,7 +365,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(d.external)return external(d.external);
     if(d.go||d.app)return go(d.go||d.app);
     if(d.color)return theme(d.color);
-    if(d.month!=null){month=+d.month?new Date(month.getFullYear(),month.getMonth()+Number(d.month),1):new Date();draw();}
+    if(d.day||d.month!=null){
+      if(d.day)selectedDay=new Date(month.getFullYear(),month.getMonth(),Number(d.day));
+      else selectedDay=month=+d.month?new Date(month.getFullYear(),month.getMonth()+Number(d.month),1):new Date();
+      draw();
+      if(+d.month)animate(q('.p-days'),[{transform:'translateX('+Number(d.month)*35+'%)',opacity:.25},{transform:'none',opacity:1}],245);
+    }
     if(d.pic!=null){if(page==='view')return step(Number(d.pic)-index);photoRect=b.getBoundingClientRect();index=Number(d.pic);go('view');}
     if(d.step)return step(Number(d.step));
     if(d.filter){filter=d.filter;offset=0;draw();}
@@ -276,7 +404,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(!mode||e.target.closest('input,textarea,[contenteditable=true]'))return;
     if(leaving||drag?.mode==='home')return;
     if(mode==='home'){
-      ignoreTap=false;
+      ignoreTap=false;clearTimeout(hold);
       e.target.setPointerCapture(e.pointerId);
       pane.getAnimations().forEach(a=>a.finish());
     }
@@ -297,6 +425,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       d.speed=((d.lastY??d.y)-e.clientY)/Math.max(8,now-(d.lastTime??d.time));
       d.lastTime=now;d.lastY=e.clientY;
       const p=1-Math.exp(-lift/185);
+      clearTimeout(hold);
+      d.held=false;
+      if(lift>65)hold=setTimeout(()=>{if(drag===d){d.held=true;pane.style.borderRadius='58px'}},320);
+      depthEffect(Math.max(.3,1-p*.76));
       if(!reduced.matches){
         pane.style.transform='translate3d('+x*.24+'px,'+(-lift*.35)+'px,0) scale('+(1-.49*p)+')';
         pane.style.borderRadius=Math.min(60,Math.sqrt(lift)*6)+'px';
@@ -320,7 +452,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(!d.axis)return;
       const velocity=performance.now()-d.lastTime<90?d.speed:0;
       const commit=e.type==='pointerup'&&velocity>-.4&&(-y>Math.min(110,pane.clientHeight*.14)||(-y>22&&velocity>.52));
-      if(commit)return closeApp();
+      clearTimeout(hold);
+      if(d.held&&e.type==='pointerup'){showAfter=true;return closeApp()}
+      if(commit){speed=Math.max(0,velocity);return closeApp()}
+      depthEffect(0);
       const frame=currentFrame();
       resetCard();
       animate(pane,[frame,full],260);
@@ -362,6 +497,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   window.addEventListener('pointerup',release);
   window.addEventListener('pointercancel',release);
   document.addEventListener('keydown',e=>{
+    if(!tray.hidden&&e.key==='Escape')return hideTray();
     if(page&&e.key==='Escape')history.back();
     if(page==='view'&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1);
   });

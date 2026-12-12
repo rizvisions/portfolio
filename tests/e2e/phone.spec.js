@@ -126,3 +126,45 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   }
   await expect(pane).toBeHidden();
 });
+
+test('stack gestures, app switcher and draft continuity',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const swipe=async(node,dy,hold=false)=>{
+    const r=await node.boundingBox();
+    const x=r.x+r.width/2,y=r.y+r.height/2;
+    await page.mouse.move(x,y);await page.mouse.down();
+    await page.mouse.move(x,y-dy,{steps:6});
+    if(hold)await page.waitForTimeout(400);
+    await page.mouse.up();
+  };
+  const clock=page.locator('.p-clock');
+  await expect(page.locator('#launcher')).not.toHaveClass(/preparing/);
+  await swipe(clock,55);
+  await expect(clock.locator('.dateCard')).toBeVisible();
+  await clock.click();
+  await page.locator('[data-day="15"]').click();
+  await expect(page.locator('.day-detail')).toContainText('15');
+  await page.getByRole('button',{name:'Next month'}).click();
+  await expect(page.locator('[data-day="1"]')).toHaveAttribute('aria-pressed','true');
+  await page.goBack();
+  await expect(page.locator('#pane')).toBeHidden();
+  await page.locator('[data-go="messages"]').click();
+  await page.locator('[data-message-thread="riz"]').click();
+  const draft=page.locator('[data-message-input]');
+  await draft.fill('draft stays here');
+  const grab=page.locator('#grab');
+  await grab.click();
+  await page.locator('#launcher [data-go="settings"]').click();
+  await expect(grab).toBeVisible();
+  await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await swipe(grab,145,true);
+  await expect(page.locator('#recents article')).toHaveCount(2);
+  await expect(page.locator('#recents')).not.toContainText('draft stays here');
+  await swipe(page.getByRole('button',{name:'Resume Settings'}),130);
+  await expect(page.locator('#recents article')).toHaveCount(1);
+  await page.getByRole('button',{name:'Resume Messages'}).click();
+  await expect(draft).toHaveValue('draft stays here');
+  await expect(draft).toBeVisible();
+});
