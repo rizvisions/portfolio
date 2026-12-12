@@ -83,7 +83,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   };
   await expect(page.locator('#wall .p-sign')).toHaveCount(1);
   const open=async id=>{
-    await page.locator('#launcher [data-go="'+id+'"]').click();
+    await page.locator('#launcher :is(.p-icons,.p-dock) [data-go="'+id+'"]').click();
     await expect(pane).toHaveAttribute('data-page',id);
     await expect(page.locator('#p-back')).toBeHidden();
     await checkTint('#pane');
