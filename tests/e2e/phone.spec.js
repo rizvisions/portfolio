@@ -221,7 +221,7 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await expect(page.locator('.chat-body')).toContainText('Which shots');
   await page.locator('#grab').click();
   await page.locator('#switchKey').click();
-  await expect(page.locator('#recents article')).toHaveCount(2);
+  await expect(page.locator('#recents article')).toHaveCount(3);
   await expect(page.locator('#stage')).toHaveCSS('filter','blur(12px)');
 });
 
@@ -341,4 +341,17 @@ test('lock resists taps, app order persists, and closing contracts continuously'
     motion.play();return result;
   });
   for(let i=1;i<widths.length;i++)expect(widths[i]).toBeLessThan(widths[i-1]);
+});
+
+test('swipe between pages, open a project and keep the dock pinned',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');await unlock(page);
+  const dock=page.locator('.p-dock'),before=await dock.boundingBox();
+  await page.mouse.move(330,340);await page.mouse.down();await page.mouse.move(52,350,{steps:10});await page.mouse.up();
+  await expect(page.locator('.pageDots')).toHaveAccessibleName('Show home screen');
+  await page.locator('.portfolioPage [data-go=bluespecs]').click();
+  await expect(page.locator('#pane h1')).toHaveText('Blue Specs');
+  await page.locator('#grab').click();
+  await expect(page.locator('#pane')).toBeHidden();
+  expect((await dock.boundingBox()).x).toBe(before.x);
 });

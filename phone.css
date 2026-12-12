@@ -453,7 +453,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #os.switching,#recents{overscroll-behavior-x:none}
 #recents article,#recents .resume,#recents .resume *{touch-action:none}
 #recents{scroll-snap-type:x mandatory;z-index:14;background:none}
-#os.switching #stage{filter:blur(10px) brightness(.75)}
+#os.switching #stage{filter:blur(12px)}
 #recents .liveMusic{background:transparent;box-shadow:none}
 #recents .liveMusic .snapshot{background:transparent;opacity:0}
 #musicHost.musicPreview,#musicHost.musicPreview *{pointer-events:none!important;touch-action:none}
@@ -466,3 +466,16 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .profileBrowser nav button[aria-pressed=true]{background:var(--window-text);color:var(--window-content)}
 .profileBrowser a{color:inherit;text-decoration:none;font:650 21px system-ui}
 .profileBrowser iframe{border:none;flex:1;width:100%;min-height:360px;border-radius:18px;background:white}
+
+#launcher .pageWindow{width:100%;overflow:clip;flex:none}
+#launcher .homePages{display:flex;align-items:flex-start;touch-action:pan-y;transition:transform .32s cubic-bezier(.2,.8,.2,1)}
+#launcher .p-stack{flex:none;margin:0 max(5.5%,calc(50% - 196px)) 14px}
+#launcher .portfolioPage{flex:none;width:100%;box-sizing:border-box;padding:0 6%;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#launcher .portfolioPage button{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;height:clamp(98px,16dvh,146px);padding:16px;border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent),#121222 32%),#12121de6);color:white;box-shadow:inset 0 1px 1px #fff5}
+.portfolioPage strong{font-size:19px;letter-spacing:-.04em}
+.portfolioPage small{font-size:10px;letter-spacing:.04em}
+.portfolioPage span{font-size:12px;opacity:.84}
+#launcher .pageDots{display:flex;align-items:center;justify-content:center;gap:7px;padding:12px 20px;margin:0 auto 5px}
+.pageDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3}
+.pageDots .current{opacity:.95}
+@media(prefers-reduced-motion:reduce){#launcher .homePages{transition:none}}
