@@ -102,7 +102,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   await expect(pane).toBeHidden();
   await checkTint('#wall');
   await open('spotify');
-  await expect(pane.locator('iframe')).toHaveCount(1);
+  await expect(page.locator('#musicHost.playingView iframe')).toHaveCount(1);
   await expect(pane.locator('a')).toHaveCount(0);
   await grab.click();
   for(const id of ['notes','photos','messages','settings','work','calendar','notes','messages']){
@@ -226,6 +226,9 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await close();await page.locator('#switchKey').click();
   const card=page.locator('#recents article').first();
   await expect(card).toContainText('Spotify');
+  await expect(page.frameLocator('#musicHost iframe').getByText('Player')).toBeVisible();
+  await expect(player).toHaveAttribute('data-session','playing');
+  expect(loads).toBe(1);
   await page.locator('#recents').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   const box=await card.boundingBox();
   await page.mouse.move(190,450);await page.mouse.down();await page.mouse.move(190,350,{steps:8});
@@ -257,7 +260,7 @@ test('Recents renders app content, including posterless media and Spotify',async
     await expect(preview).toBeVisible();
     if(id!=='spotify')await expect(preview).toHaveText(/\S/);
     await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
-    if(id==='spotify')await expect(page.locator('#pane.musicPreview iframe')).toBeVisible();
+    if(id==='spotify')await expect(page.locator('#musicHost.musicPreview iframe')).toBeVisible();
     if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
     await page.keyboard.press('Escape');
   }
