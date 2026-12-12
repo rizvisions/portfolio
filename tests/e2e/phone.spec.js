@@ -206,3 +206,35 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await expect(page.locator('#recents article')).toHaveCount(2);
   await expect(page.locator('#stage')).toHaveCSS('filter','blur(12px)');
 });
+
+test('Spotify stays mounted until card dismissal, which travels through intermediate frames',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  let loads=0;
+  await page.route('https://open.spotify.com/**',r=>{loads++;return r.fulfill({contentType:'text/html',body:'<p>Player</p>'})});
+  await page.goto('/');
+  await page.locator('#lock').click();
+  await expect.poll(()=>page.locator('.p-tiktok img').evaluate(img=>img.naturalWidth)).toBe(600);
+  const launch=id=>page.locator('#launcher [data-go="'+id+'"]').click();
+  const close=async()=>{await page.locator('#grab').click();await expect(page.locator('#pane')).toBeHidden()};
+  await launch('spotify');
+  await expect.poll(()=>loads).toBe(1);
+  const player=page.locator('#musicHost iframe');
+  await player.evaluate(el=>el.dataset.session='playing');
+  await close();await launch('settings');await close();await launch('spotify');
+  await expect(player).toHaveAttribute('data-session','playing');
+  expect(loads).toBe(1);
+  await close();await page.locator('#switchKey').click();
+  const card=page.locator('#recents article').first();
+  await expect(card).toContainText('Spotify');
+  await page.locator('#recents').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  const box=await card.boundingBox();
+  await page.mouse.move(190,450);await page.mouse.down();await page.mouse.move(190,350,{steps:8});
+  expect((await card.boundingBox()).y).toBeLessThan(box.y-70);
+  await page.mouse.up();
+  const mid=await card.evaluate(el=>{
+    const motion=el.getAnimations()[0];motion.pause();motion.currentTime=180;
+    const rect=el.getBoundingClientRect();motion.play();return rect.bottom;
+  });
+  expect(mid).toBeGreaterThan(60);expect(mid).toBeLessThan(box.y+box.height-150);
+  await expect(player).toHaveCount(0);
+});
