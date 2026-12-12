@@ -220,7 +220,11 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await expect.poll(()=>loads).toBe(1);
   const player=page.locator('#musicHost iframe');
   await player.evaluate(el=>el.dataset.session='playing');
-  await close();await launch('settings');await close();await launch('spotify');
+  await page.locator('#grab').click();
+  await page.waitForFunction(()=>document.querySelector('#pane').getAnimations().some(a=>a.effect.getTiming().fill==='forwards'));
+  expect(await page.locator('#musicHost').evaluate(n=>n.getAnimations().some(a=>a.effect.getTiming().fill==='forwards'))).toBe(true);
+  await expect(page.locator('#pane')).toBeHidden();
+  await launch('settings');await close();await launch('spotify');
   await expect(player).toHaveAttribute('data-session','playing');
   expect(loads).toBe(1);
   await close();await page.locator('#switchKey').click();
@@ -283,6 +287,7 @@ async function unlock(page){
 test('lock resists taps, app order persists, and closing contracts continuously',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
+  await expect(page.locator('#lock svg path')).toHaveCount(/[0-9]{2}:/.test(await page.locator('#lock time').getAttribute('aria-label'))?5:4);
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
@@ -293,7 +298,10 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   const a=await icons.first().boundingBox(),b=await icons.nth(1).boundingBox();
   await page.mouse.move(a.x+30,a.y+30);await page.mouse.down();
   await expect(page.locator('#launcher')).toHaveClass(/sorting/);
-  await page.mouse.move(b.x+30,b.y+30,{steps:6});await page.mouse.up();
+  await page.mouse.move(b.x+30,b.y+30,{steps:6});
+  await expect(page.locator('#os > .liftedIcon')).toBeVisible();
+  await page.mouse.up();
+  await expect(page.locator('.liftedIcon')).toHaveCount(0);
   await expect(icons.first()).toHaveAttribute('data-go','work');
   await page.reload();await expect(icons.first()).toHaveAttribute('data-go','work');
   await page.locator('[data-go=settings]').click();
