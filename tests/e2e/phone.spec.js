@@ -238,3 +238,32 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   expect(mid).toBeGreaterThan(60);expect(mid).toBeLessThan(box.y+box.height-150);
   await expect(player).toHaveCount(0);
 });
+
+test('Recents renders app content, including posterless media and Spotify',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
+  await page.goto('/');
+  await page.locator('#lock').click();
+  const close=async()=>{await page.locator('#grab').click();await expect(page.locator('#pane')).toBeHidden()};
+  for(const id of ['about','work','calendar','notes','messages','instagram','safari','spotify','settings','photos']){
+    await page.locator('#launcher [data-go="'+id+'"]').click();
+    await expect(page.locator('#pane')).toHaveAttribute('data-page',id);
+    if(id==='photos')await expect(page.locator('.p-tiles button')).toHaveCount(3);
+    await close();
+    await page.locator('#switchKey').click();
+    const preview=page.locator('#recents article').first().locator('.snapshot');
+    await expect(preview).toHaveAttribute('data-page',id);
+    await expect(preview).toBeVisible();
+    await expect(preview).toHaveText(/\S/);
+    await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
+    if(id==='spotify')await expect(preview.locator('.playlistCover')).toContainText('Current Rotation');
+    if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
+    await page.keyboard.press('Escape');
+  }
+  await page.locator('#launcher [data-go=photos]').click();
+  await page.locator('.p-tiles button').first().click();
+  await expect(page.locator('.p-view video')).toBeVisible();
+  await close();await page.locator('#switchKey').click();
+  await expect(page.locator('.snapshot[data-page=view] strong')).toContainText('Video');
+});

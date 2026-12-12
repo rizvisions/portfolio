@@ -271,18 +271,58 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   const recents=new Map();
   let app='',speed=0,hold,showAfter=false;
+  // Save pixels while the source is still attached. Never start another decoder in Recents.
+  function mediaStill(source,item){
+    const box=document.createElement('span');
+    box.className='mediaStill';
+    const label=document.createElement('span');
+    label.textContent=(item?.type==='video'?'▶︎  ':'')+(item?.displayName||'Photos');
+    box.append(label);
+    if(source?.tagName==='VIDEO'&&source.readyState>=2&&source.videoWidth){
+      const canvas=document.createElement('canvas');
+      const ratio=Math.min(1,(page==='view'?640:180)/Math.max(source.videoWidth,source.videoHeight));
+      canvas.width=Math.max(1,Math.round(source.videoWidth*ratio));
+      canvas.height=Math.max(1,Math.round(source.videoHeight*ratio));
+      try{
+        canvas.getContext('2d').drawImage(source,0,0,canvas.width,canvas.height);
+        box.append(canvas);return box;
+      }catch{/* A protected or unavailable frame can still have a poster. */}
+    }
+    const src=item?.poster||(item?.type!=='video'&&item?.src);
+    if(src){
+      const img=new Image();img.alt='';img.onerror=()=>img.remove();img.src=src;box.append(img);
+    }
+    return box;
+  }
   function remember(){
     if(!app||!page)return;
     const preview=document.createElement('div');
-    preview.className='snapshot';
+    preview.className='snapshot';preview.dataset.page=page;
     if(page==='messages')preview.append(q('.conversation-list').cloneNode(true));
     else if(page==='notes')preview.append(q('.notes-browser').cloneNode(true));
     else if(page==='view'){
       const item=list[index];
-      if(item.poster||item.type!=='video')preview.innerHTML='<img class="still" alt="" src="'+esc(item.poster||item.src)+'">';
-    }else if(page!=='spotify')preview.append(...Array.from(body.children,n=>n.cloneNode(true)));
+      preview.append(mediaStill(body.querySelector('.p-view video'),item));
+      const caption=document.createElement('strong');
+      caption.textContent=item.displayName;preview.append(caption);
+    }else if(page==='spotify'){
+      // Cross-origin embed: use a playlist cover, never copy the playing iframe.
+      preview.innerHTML='<div class="playlistCover"><img alt="" src="'+icons.spotify.icon+'"><strong>Current Rotation</strong><small>Rizvisions</small></div><h1>Current Rotation</h1><p>Rizvisions · Spotify playlist</p>';
+    }else{
+      // Shallow-copy tiles individually so no detached video ever requests a stream.
+      for(const child of body.children){
+        if(!child.matches('.p-tiles')){preview.append(child.cloneNode(true));continue}
+        const grid=child.cloneNode(false);
+        for(const tile of child.children){
+          const copy=tile.cloneNode(false),item=list[Number(tile.dataset.pic)];
+          copy.append(mediaStill(tile.querySelector('video'),item));grid.append(copy);
+        }
+        preview.append(grid);
+      }
+    }
     preview.querySelectorAll('video,iframe,form,input,textarea,[contenteditable],.chat-body,.note-editor,script').forEach(el=>el.remove());
     preview.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+    preview.querySelectorAll('[hidden]').forEach(el=>el.hidden=false);
     preview.inert=true;
     switchKey.hidden=false;recents.delete(app);
     recents.set(app,{preview,offset:body.scrollTop,filter,page,index,list,detail:history.state?.detail,thread:history.state?.thread});
@@ -307,8 +347,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const resume=card.firstChild,forget=card.lastChild;
       const scene=document.createElement('div');scene.className='scene';
       scene.append(item.preview);resume.append(scene);tray.append(card);
-      item.preview.scrollTop=item.offset;
-      if(!item.preview.textContent.trim()&&!item.preview.querySelector('img'))scene.innerHTML='<b>'+icon(id).replace(/<button[^>]*>|<\/button>/g,'')+'</b>';
+      item.preview.scrollTop=item.page==='view'?0:item.offset;
       resume.onclick=()=>{
         const r=scene.getBoundingClientRect();
         hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"]');
