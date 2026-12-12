@@ -247,7 +247,7 @@ test('Recents renders app content, including posterless media and Spotify',async
   await page.locator('#lock').click();
   const close=async()=>{await page.locator('#grab').click();await expect(page.locator('#pane')).toBeHidden()};
   for(const id of ['about','work','calendar','notes','messages','instagram','safari','spotify','settings','photos']){
-    await page.locator('#launcher [data-go="'+id+'"]').click();
+    await page.locator('#launcher :is(.p-icons,.p-dock) [data-go="'+id+'"]').click();
     await expect(page.locator('#pane')).toHaveAttribute('data-page',id);
     if(id==='photos')await expect(page.locator('.p-tiles button')).toHaveCount(3);
     await close();
