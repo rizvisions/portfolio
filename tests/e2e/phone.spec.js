@@ -198,6 +198,19 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await expect(page.locator('#pane')).toHaveCSS('background-color','rgb(30, 30, 32)');
   await page.locator('#grab').click();
   await page.locator('[data-go=messages]').click();
+  const search=page.locator('#pane .message-search-wrap input');
+  await expect(search).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await search.focus();
+  await page.evaluate(()=>{
+    Object.defineProperty(visualViewport,'height',{value:435,configurable:true});
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await expect(page.locator('#pane')).toHaveCSS('height','435px');
+  await page.evaluate(()=>{
+    delete visualViewport.height;
+    visualViewport.dispatchEvent(new Event('resize'));
+  });
+  await search.blur();
   await expect(page.locator('[data-message-compose]')).toHaveCount(0);
   await page.locator('[data-message-thread=studio]').click();
   await expect(page.locator('.chat-body')).toContainText('Which shots');

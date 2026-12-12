@@ -115,6 +115,21 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   theme(state.wallpaper);
   let page='',list=[],index=0,month=new Date(),filter='all',depth=0,offset=0;
+  // iOS pans the visual viewport instead of shrinking the layout viewport.
+  const viewport=window.visualViewport;
+  function fitMessages(){
+    const focused=page==='messages'&&pane.contains(document.activeElement)&&document.activeElement.matches('input,textarea');
+    if(focused&&viewport?.scale===1&&viewport.height<root.clientHeight-80){
+      pane.style.height=viewport.height+'px';
+      pane.style.top=Math.max(0,viewport.offsetTop-root.getBoundingClientRect().top)+'px';
+    }else{
+      pane.style.height=pane.style.top='';
+    }
+  }
+  viewport?.addEventListener('resize',fitMessages);
+  viewport?.addEventListener('scroll',fitMessages);
+  pane.addEventListener('focusin',fitMessages);
+  pane.addEventListener('focusout',()=>requestAnimationFrame(fitMessages));
   const stage=q('#stage');
   const pulse=()=>{if(!reduced.matches)navigator.vibrate?.(9)};
   const prompt=document.createElement('dialog');
@@ -589,7 +604,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   function draw(){
     clearTimeout(single);panX=panY=0;zoom=1;
-    home.inert=!!page;
+    home.inert=!!page;fitMessages();
     const start=currentFrame();
     resetCard();
     if(!page){

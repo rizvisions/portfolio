@@ -435,3 +435,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #os .liftedIcon>img{display:block}
 #musicHost.musicPreview{padding:env(safe-area-inset-top) 0 calc(50px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){#launcher.sorting :is(.p-icons,.p-dock) button:not(.picked){animation:none}}
+
+#pane[data-page=messages] .message-search-wrap input{background:transparent!important;-webkit-appearance:none}
+#pane[data-page=messages] .message-search-wrap:focus-within{border-color:#0a84ff99}
+#pane[data-page=messages] .conversation-scroll{min-height:0}
