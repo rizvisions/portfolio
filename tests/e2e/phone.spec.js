@@ -10,7 +10,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await expect(page.locator('#launcher [data-go="terminal"]')).toHaveCount(0);
   await tap('Settings');
   await tap('Forest');
-  await tap("‹ Home");
+  await tap('Go to home screen');
   await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','forest');
   await tap('Messages');
   await page.locator('[data-message-thread="riz"]').click();
@@ -19,13 +19,13 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await page.goBack();
   await page.locator('[data-message-thread="riz"]').click();
   await expect(page.locator('[data-message-input]')).toHaveValue('unfinished');
-  await tap('Home');
+  await tap('Go to home screen');
   await tap('Notes');
   await page.locator('[data-note-id]').first().click();
   await expect(page.locator('.note-editor')).toBeVisible();
   await page.goBack();
   await expect(page.locator('.notes-browser')).toBeVisible();
-  await tap('‹ Home');
+  await tap('Go to home screen');
   await tap('Photos');
   await expect(page.locator('.p-tiles button')).toHaveCount(3);
   await tap('Older Landscape Photo');
@@ -65,6 +65,64 @@ test('desktop picks open in their own order and return home',async({page})=>{
   await expect(page.locator('[data-reload]')).toBeVisible();
   await page.locator('[data-step="1"]').click();
   await expect(page.locator('.p-month b')).toHaveText('2 / 3');
-  await page.locator('#p-home').click();
+  await page.locator('#grab').click();
   await expect(page.locator('#feature')).toBeVisible();
+});
+
+test('wallpaper, tint and interrupted home gestures',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
+  await page.goto('/');
+  const pane=page.locator('#pane'),grab=page.locator('#grab');
+  const checkTint=async selector=>{
+    const color=await page.locator(selector).evaluate(n=>getComputedStyle(n).backgroundColor);
+    await expect(page.locator('html')).toHaveCSS('background-color',color);
+    await expect(page.locator('body')).toHaveCSS('background-color',color);
+    await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content',color);
+  };
+  await expect(page.locator('#wall .p-sign')).toHaveCount(1);
+  const open=async id=>{
+    await page.locator('#launcher [data-go="'+id+'"]').click();
+    await expect(pane).toHaveAttribute('data-page',id);
+    await expect(page.locator('#p-back')).toBeHidden();
+    await checkTint('#pane');
+  };
+  await open('settings');
+  for(const color of ['dark','grid','maroon','forest']){
+    await page.locator('[data-color="'+color+'"]').click();
+    await checkTint('#pane');
+  }
+  await grab.click();
+  await expect(pane).toBeHidden();
+  await checkTint('#wall');
+  await open('spotify');
+  await expect(pane.locator('iframe')).toHaveCount(1);
+  await expect(pane.locator('a')).toHaveCount(0);
+  await grab.click();
+  for(const id of ['notes','photos','messages','settings','work','calendar','notes','messages']){
+    await open(id);
+    await expect(grab).toBeVisible();
+    const start=async lift=>{
+      await page.mouse.move(190,822);
+      await page.mouse.down();
+      await page.mouse.move(190,822-lift,{steps:4});
+    };
+    await pane.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+    await start(14);
+    await page.mouse.up();
+    await expect(pane).toHaveCSS('transform','none');
+    await expect(pane).not.toHaveAttribute('inert','');
+    await start(150);
+    expect(await pane.evaluate(el=>parseFloat(getComputedStyle(el).borderRadius))).toBeGreaterThan(20);
+    await grab.dispatchEvent('pointercancel',{pointerId:1});
+    await page.mouse.up();
+    await expect(pane).toHaveCSS('transform','none');
+    await expect(pane).not.toHaveAttribute('inert','');
+    await start(170);
+    await page.mouse.up();
+    await expect(pane).toHaveAttribute('inert','');
+    await checkTint('#wall');
+  }
+  await expect(pane).toBeHidden();
 });
