@@ -355,3 +355,13 @@ test('swipe between pages, open a project and keep the dock pinned',async({page}
   await expect(page.locator('#pane')).toBeHidden();
   expect((await dock.boundingBox()).x).toBe(before.x);
 });
+
+test('cached vector clock remains visible during a rolling release',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  const width=await page.locator('#lock time').evaluate(time=>{
+    time.innerHTML='<svg viewBox="0 0 300 270"><path d="M10 5V260"/></svg>';
+    return time.firstElementChild.getBoundingClientRect().width;
+  });
+  expect(width).toBeGreaterThan(300);
+});

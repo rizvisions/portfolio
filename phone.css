@@ -479,3 +479,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .pageDots i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.3}
 .pageDots .current{opacity:.95}
 @media(prefers-reduced-motion:reduce){#launcher .homePages{transition:none}}
+
+/* A cached mobile script can still render the previous vector clock. */
+#lock time:has(>svg){width:90%}
+#lock time>svg{display:block;width:100%;height:min(41dvh,92vw)}
