@@ -311,7 +311,14 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   root.addEventListener('error',event=>{
     const tile=event.target.closest('.p-tiles button');
     if(tile)event.target.replaceWith(event.target.tagName==='VIDEO'?'Video':'Unavailable');
-    if(event.target.closest('.p-view'))event.target.replaceWith('Media unavailable');
+    const view=event.target.closest('.p-view');
+    if(view&&!view.querySelector('[data-reload]')){
+      const retry=document.createElement('button');
+      retry.dataset.reload='';
+      retry.textContent='Media unavailable · Retry';
+      retry.onclick=()=>draw();
+      view.append(retry);
+    }
   },true);
   loadMedia();
   if('serviceWorker' in navigator && (navigator.standalone||matchMedia('(display-mode: standalone)').matches)){

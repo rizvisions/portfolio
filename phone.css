@@ -183,3 +183,6 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #pane .chat-body .bubble:last-child{animation:rise .2s ease-out}
 #pane .p-view video{user-select:none}
 #pane #grab{cursor:pointer}
+
+#pane .p-view{position:relative;background:#090909}
+#pane .p-view [data-reload]{position:absolute;width:auto;height:auto;color:white;background:#29292c;border:0;border-radius:24px;padding:14px 20px}

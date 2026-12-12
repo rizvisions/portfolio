@@ -62,6 +62,9 @@ test('desktop picks open in their own order and return home',async({page})=>{
   await expect(page.locator('.p-tiles button')).toHaveCount(3);
   await page.locator('.p-tiles button').first().click();
   await expect(page.locator('.p-view video')).toBeVisible();
+  await expect(page.locator('[data-reload]')).toBeVisible();
+  await page.locator('[data-step="1"]').click();
+  await expect(page.locator('.p-month b')).toHaveText('2 / 3');
   await page.locator('#p-home').click();
   await expect(page.locator('#feature')).toBeVisible();
 });
