@@ -278,7 +278,7 @@ async function unlock(page){
 }
 
 test('lock resists taps, app order persists, and closing contracts continuously',async({page})=>{
-  await page.setViewportSize({width:390,height:844});await installDeterministicMedia(page);
+  await page.setViewportSize({width:390,height:844});
   await page.goto('/');
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');

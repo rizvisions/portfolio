@@ -270,7 +270,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     lock.onpointerdown=e=>{
       if(open||!e.isPrimary)return;
       const top=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
-      lock.classList.remove('settling');
+      lock.classList.remove('settling');lock.getAnimations().forEach(a=>a.cancel());
       height=root.clientHeight;y=e.clientY+top;started=performance.now();lift(top);
       lock.setPointerCapture(e.pointerId);
     };
@@ -278,7 +278,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     function finish(ok){
       if(open)return;
       y=null;
-      if(!ok){lock.classList.add('settling');lift(0);return}
+      if(!ok){if(dist>0)lock.classList.add('settling');lift(0);return}
       open=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
       root.classList.remove('locked');home.inert=false;lock.style.pointerEvents='none';
       if(reduced.matches){lock.remove();return}
