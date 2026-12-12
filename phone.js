@@ -52,7 +52,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   const archive=[
     ['photos/chicago-skyline','Chicago skyline'],['photos/chicago-river-bw','Chicago River'],
-    ['photos/hasselblad','Hasselblad'],['media/desktop-03-film','Film'],['photos/camera-bw','Camera']
+    ['photos/hasselblad','Hasselblad'],['photos/camera-bw','Camera']
   ].map(([path,displayName])=>({src:'assets/'+path+'.jpg',displayName,alt:displayName,type:'image'}));
   function content(){
     if(projects[page]&&page!=='parker'||page==='job'){
@@ -101,7 +101,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   window.addEventListener('popstate',e=>{
     const entry=e.state||{};
     page=entry.page||'';depth=entry.depth||0;offset=entry.offset||0;filter=entry.filter||'all';
-    if(page==='view')index=Math.min(entry.index||0,list.length-1);
+    if(page==='view'){
+      index=Math.min(entry.index||0,list.length-1);
+      if(index<0){page='photos';index=0;}
+    }
     draw();
     if(entry.detail){
       if(page==='notes'){pane.classList.add('detail');}
@@ -152,7 +155,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(page==='photos')draw();
     await discoverMediaLibrary();
     if(page==='photos'||page==='job'||projects[page])draw();
-    const shot=CONTENT.desktopPhotos.find(m=>m.type!=='video');
+    const shot=CONTENT.desktopPhotos.find(m=>m.type!=='video' && /chicago/i.test(m.displayName));
     if(shot)q('.p-clock').style.backgroundImage='url('+JSON.stringify(shot.src)+')';
   }
   root.addEventListener('error',event=>{

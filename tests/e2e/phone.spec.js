@@ -10,7 +10,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await expect(page.locator('#launcher [data-go="terminal"]')).toHaveCount(0);
   await tap('Settings');
   await tap('Forest');
-  await page.reload();
+  await tap("‹ Home");
   await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','forest');
   await tap('Notes');
   await page.locator('[data-note-id]').first().click();
@@ -26,4 +26,12 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await expect(page.locator('.p-view video')).toHaveCSS('object-fit','contain');
   await page.goBack();
   await expect(page.locator('.p-tiles')).toBeVisible();
+});
+test('phone wallpaper persists between visits',async ({page})=>{
+  await page.setViewportSize({width:375,height:667});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Settings'}).click();
+  await page.getByRole('button',{name:'Maroon'}).click();
+  await page.reload();
+  await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','maroon');
 });
