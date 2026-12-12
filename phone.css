@@ -411,3 +411,5 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents .snapshot.detail .notes-scroll{overflow:hidden}
 
 #lock:active,#recents .resume:active{scale:1;filter:none}
+
+#unlockSurface{position:absolute;inset:0;touch-action:none;overflow:hidden;user-select:none}

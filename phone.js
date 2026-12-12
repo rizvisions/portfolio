@@ -256,7 +256,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     lock.querySelector('time').innerHTML='<svg viewBox="0 0 360 320" aria-hidden="true"><defs><linearGradient id="ice" x2=".3" y2="1"><stop stop-color="currentColor" stop-opacity=".48"/><stop offset=".52" stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".38"/></linearGradient></defs><text x="180" y="302" text-anchor="middle" textLength="'+(digits.length===5?332:290)+'" lengthAdjust="spacingAndGlyphs" fill="url(#ice)">'+esc(digits)+'</text></svg>';
   }
   if(!sessionStorage.getItem('pocket-open')){
-    root.append(lock);home.inert=true;root.classList.add('locked');lockTime();
+    const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
     let y,dist=0,started,open=false,height;
     const rim=lock.querySelector('.rim');
@@ -267,25 +267,25 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       lock.style.setProperty('--curve',Math.min(54,d*.52)+'px');
       rim.style.opacity=Math.min(1,d/40);
     }
-    lock.onpointerdown=e=>{
+    touch.onpointerdown=e=>{
       if(open||!e.isPrimary)return;
       const top=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
       lock.classList.remove('settling');lock.getAnimations().forEach(a=>a.cancel());
       height=root.clientHeight;y=e.clientY+top;started=performance.now();lift(top);
-      lock.setPointerCapture(e.pointerId);
+      touch.setPointerCapture(e.pointerId);
     };
-    lock.onpointermove=e=>{if(y!=null)lift(Math.max(0,y-e.clientY))};
+    touch.onpointermove=e=>{if(y!=null)lift(Math.max(0,y-e.clientY))};
     function finish(ok){
       if(open)return;
       y=null;
       if(!ok){if(dist>0)lock.classList.add('settling');lift(0);return}
       open=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
-      root.classList.remove('locked');home.inert=false;lock.style.pointerEvents='none';
-      if(reduced.matches){lock.remove();return}
+      root.classList.remove('locked');home.inert=false;touch.style.pointerEvents='none';
+      if(reduced.matches){touch.remove();return}
       const duration=Math.max(180,445*(1-dist/root.clientHeight));
       lock.style.setProperty('--duration',duration+'ms');
       lock.classList.add('settling');lift(root.clientHeight+55);
-      setTimeout(()=>lock.remove(),duration+30);
+      setTimeout(()=>touch.remove(),duration+30);
       home.querySelectorAll('.widgets button,.p-icons button,.p-dock').forEach((tile,i)=>{
         const r=tile.getBoundingClientRect();
         const dx=(r.left+r.width/2-innerWidth/2)*.56,dy=(r.top+r.height/2-innerHeight/2)*.46;
@@ -294,8 +294,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
           {delay:duration*.24+Math.floor(i/2)*21,duration:480,fill:'backwards',easing:'cubic-bezier(.19,.72,.28,1)'});
       });
     }
-    lock.onpointerup=()=>finish(dist>height*.34||(dist>height*.18&&dist/(performance.now()-started)>.54));
-    lock.onpointercancel=()=>finish(false);
+    touch.onpointerup=()=>finish(dist>height*.34||(dist>height*.18&&dist/(performance.now()-started)>.54));
+    touch.onpointercancel=()=>finish(false);
     lock.onclick=e=>{if(e.detail===0)finish(true)};
   }
   function animate(el,frames,duration=320){
