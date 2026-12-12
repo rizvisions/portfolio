@@ -97,7 +97,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       case 'view':return gallery();
     }
   }
-  let origin,photoRect,zoom=1;
+  let origin,photoRect,zoom=1,messages;
   const positions=new Map();
   function animate(el,frames,duration=320){
     if(!el||reduced.matches)return;
@@ -123,16 +123,30 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     pane.inert=false;pane.hidden=false;
     pane.dataset.page=page;
     pane.classList.remove('detail');
-    body.innerHTML=page?content():'';
+    if(page==='messages'&&messages)body.replaceChildren(messages);
+    else body.innerHTML=content();
     if(!page)return;
     q('#p-back').textContent=depth>1?'‹ Back':'‹ Home';
     q('#p-home').hidden=depth<2;
     q('#pane header strong').textContent=names[page]|| (page==='view'?list[index].displayName:'Selected Work');
     if(page==='notes'){
+      q('.notes-browser-toolbar').after(q('#findNote'));
       wireNotesApp(pane);
       q('#findNote').oninput=e=>pane.querySelectorAll('[data-note-id]').forEach(n=>n.hidden=!n.textContent.toLowerCase().includes(e.target.value.toLowerCase()));
     }
-    if(page==='messages')wireMessages(pane);
+    if(page==='messages'&&!messages){
+      wireMessages(pane);
+      messages=q('.messages-shell');
+      const drafts=new Map(),field=q('[data-message-input]');
+      let active='riz';
+      messages.addEventListener('click',e=>{
+        const target=e.target.closest('[data-message-thread],[data-message-compose]');
+        if(!target)return;
+        drafts.set(active,field.value);
+        active=target.dataset.messageThread||'riz';
+        field.value=drafts.get(active)||'';
+      },true);
+    }
     if(page==='view'){
       for(const i of [index-1,index+1])if(list[i]&&list[i].type!=='video'&&!navigator.connection?.saveData)new Image().src=list[i].src;
       q('[aria-current=true]')?.scrollIntoView({block:'nearest',inline:'center'});
@@ -221,6 +235,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   pane.addEventListener('pointerdown',e=>{
     const view=e.target.closest('.p-view'),sheet=e.target.closest('summary');
     const mode=e.target.id==='grab'?'home':sheet?'sheet':view?'media':e.clientX-root.getBoundingClientRect().left<30?'back':'';
+    if(view&&e.target.tagName==='VIDEO'&&view.getBoundingClientRect().bottom-e.clientY<65)return;
     if(!mode||e.target.closest('input,textarea,[contenteditable=true]'))return;
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(fingers.size===2&&q('.p-view img')&&drag){
@@ -262,7 +277,16 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(d.mode==='back'&&x>limit)return history.back();
       if(d.mode==='sheet'&&y>limit){d.el.open=false;return}
       if(d.mode==='media'&&d.axis==='x'&&Math.abs(x)>limit)return step(x<0?1:-1);
-      if(d.mode==='media'&&d.axis==='y'&&y>limit)return history.back();
+      if(d.mode==='media'&&d.axis==='y'&&y>limit){
+        if(depth>1&&!reduced.matches){
+          const anim=animate(d.el,[{transform:from},small(photoRect)],180);
+          const key=history.state;
+          anim.onfinish=()=>{if(page==='view'&&history.state===key)history.back()};
+          anim.fill='forwards';
+          return;
+        }
+        return history.back();
+      }
     }
     animate(d.el,[{transform:from},{transform:'none'}],210);
   }

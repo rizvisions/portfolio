@@ -149,7 +149,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #pane[data-page=work] .p-row:before{content:"";width:40px;height:30px;background:linear-gradient(#98ddff,#3ca9f5);clip-path:polygon(0 0,37% 0,47% 13%,100% 13%,100% 100%,0 100%);border-radius:5px;margin-right:14px}
 #pane[data-page=work] .p-row span{flex:1}
 #findNote,.address{display:block;width:calc(100% - 32px);margin:6px auto;padding:11px 15px;border-radius:18px;border:0;background:#8882;color:inherit}
-#pane:not(.detail) .notes-app{height:calc(100% - 58px)}
+#pane:not(.detail) .notes-browser{grid-template-rows:auto auto minmax(0,1fr)}
 #pane.detail #findNote{display:none}
 .address{position:absolute;bottom:calc(30px + env(safe-area-inset-bottom));text-align:center;backdrop-filter:blur(20px);border-radius:30px;pointer-events:none}
 @keyframes rise{from{transform:translateY(75%)}}
@@ -172,3 +172,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #pane .p-row small{font-size:13px;letter-spacing:0}
 #pane .p-tiles button{background:#333}
 #pane .p-tiles button img{background:white}
+
+#pane .notes-browser-toolbar strong{font-size:30px;letter-spacing:-.05em}
+#pane .notes-browser-toolbar{height:auto;min-height:58px;border:none}
+#pane .notes-browser-toolbar small{display:none}
+#pane .notes-note-list button.active{background:#8881;color:inherit}
+#pane .notes-note-list button{padding:15px 12px}
+#pane .notes-note-list small{margin-top:5px}
+#pane .notes-note-list{overflow:auto}
+#pane .chat-body .bubble:last-child{animation:rise .2s ease-out}
+#pane .p-view video{user-select:none}
+#pane #grab{cursor:pointer}

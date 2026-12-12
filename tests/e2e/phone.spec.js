@@ -15,6 +15,10 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await tap('Messages');
   await page.locator('[data-message-thread="riz"]').click();
   await expect(page.locator('.chat-pane')).toBeVisible();
+  await page.locator('[data-message-input]').fill('unfinished');
+  await page.goBack();
+  await page.locator('[data-message-thread="riz"]').click();
+  await expect(page.locator('[data-message-input]')).toHaveValue('unfinished');
   await tap('Home');
   await tap('Notes');
   await page.locator('[data-note-id]').first().click();
