@@ -413,3 +413,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #lock:active,#recents .resume:active{scale:1;filter:none}
 
 #unlockSurface{position:absolute;inset:0;touch-action:none;overflow:hidden;user-select:none}
+
+#musicHost{position:absolute;inset:0;z-index:4;background:#121212;overflow:hidden;color-scheme:dark;pointer-events:none;transform:translate3d(-150%,0,0);padding:env(safe-area-inset-top) 0 calc(50px + env(safe-area-inset-bottom))}
+#musicHost.playingView{transform:none}
+#musicHost.playingView .spotify-only{pointer-events:auto}
+#musicHost.musicPreview{z-index:12;transform-origin:0 0;border-radius:46px;padding:0;pointer-events:none}
+#musicHost .spotify-only{height:100%;width:100%;background:#121212}
+#musicHost iframe{color-scheme:dark;background:#121212}
+#pane[data-page=spotify] #grab{z-index:1}
+#musicHost.playingView{background:transparent}
+#pane[data-page=spotify]{justify-content:space-between}
+#pane[data-page=spotify] #grab{margin-top:auto}
