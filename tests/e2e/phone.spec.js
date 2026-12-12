@@ -12,6 +12,10 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await tap('Forest');
   await tap("‹ Home");
   await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','forest');
+  await tap('Messages');
+  await page.locator('[data-message-thread="riz"]').click();
+  await expect(page.locator('.chat-pane')).toBeVisible();
+  await tap('Home');
   await tap('Notes');
   await page.locator('[data-note-id]').first().click();
   await expect(page.locator('.note-editor')).toBeVisible();

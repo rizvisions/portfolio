@@ -86,3 +86,17 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #pane .p-view img{touch-action:pan-y pinch-zoom}
 #pane .p-filters button{white-space:nowrap}
 #pane .p-tiles+button{margin:16px 20px}
+#pane:not(.detail) .conversation-list{display:block}
+#pane:is([data-page=work],[data-page=photos],[data-page=notes],[data-page=messages]):not(.detail)>header strong{display:none}
+#pane.detail>header strong{display:none}
+#pane .conversation{color:var(--window-text)}
+#pane .conversation.active{background:var(--hover-surface);color:inherit}
+#pane .chat-pane{color:var(--window-text)}
+#pane .message-field{min-width:0}
+#pane .conversation :is(small,time){color:var(--window-muted)}
+#pane .bubble.in{background:var(--surface-3);color:var(--window-text)}
+#pane .conversation strong{font-size:16px}
+#pane .conversation small,#pane .bubble{font-size:15px}
+#pane .notes-note-list strong{font-size:16px}
+#pane .notes-note-list small{font-size:13px}
+#pane .p-strip img{pointer-events:none}
