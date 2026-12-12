@@ -196,7 +196,7 @@
         ...clone(DEFAULT_STATE), ...parsed,
         icons: { ...clone(defaultIcons), ...(parsed.icons || {}) },
         photos: { ...clone(defaultPhotos), ...(parsed.photos || {}) },
-        widget: { ...clone(defaultWidget), ...(parsed.widget || {}) },
+        widget: { ...(parsed.widget || {}) },
         windowPlacementVersion: 2,
         windows: windowPlacementVersion >= 2 ? (parsed.windows || {}) : {},
         dock: normalizeDock(parsed.dock || DEFAULT_DOCK),
@@ -1986,6 +1986,7 @@
   async function discoverMediaLibrary() {
     const config = window.RIZVISIONS_SUPABASE;
     if (!config || !window.supabase?.createClient) {
+      CONTENT.mediaError = true;
       CONTENT.mediaLoading = false;
       refreshMediaSurfaces();
       return;
@@ -2092,6 +2093,7 @@
       });
       saveState();
     } catch (error) {
+      CONTENT.mediaError = true;
       CONTENT.allMedia = [];
       CONTENT.photoLibrary = [];
       CONTENT.desktopPhotos = [];
@@ -2104,6 +2106,7 @@
   }
 
   function refreshMediaSurfaces() {
+    if (mobile) return;
     renderDesktopPhotos();
     const photosWindow = windowsRoot.querySelector('[data-app-window="photos"]');
     if (photosWindow) {
@@ -2231,5 +2234,12 @@
     setInterval(updateClockAndCalendar,30000);
   }
 
-  init();
+  const phone = matchMedia("(max-width: 760px), (max-height: 520px) and (pointer: coarse)");
+  const mobile = phone.matches || location.search === "?phone";
+  if (location.search !== "?phone") phone.addEventListener("change", () => location.reload());
+  if (mobile) {
+    window.startPocket({CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
+      projectDefinitions, DOCK_CATALOG, renderNotes, wireNotesApp, renderMessages, wireMessages,
+      renderInstagram, renderSpotify, renderSafari, escapeHtml});
+  } else init();
 })();
