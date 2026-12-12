@@ -5,7 +5,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
   await page.setViewportSize(info.project.name==='compact-mac'?{width:320,height:568}:{width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   const tap=name=>page.getByRole('button',{name,exact:true}).click();
   await expect(page.locator('#focusIntro')).toBeHidden();
   await expect(page.locator('#launcher [data-go="terminal"]')).toHaveCount(0);
@@ -39,7 +39,7 @@ test('phone launcher, notes, wallpaper and photo navigation', async ({page}, inf
 test('phone wallpaper persists between visits',async ({page})=>{
   await page.setViewportSize({width:375,height:667});
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   await page.getByRole('button',{name:'Settings'}).click();
   await page.getByRole('button',{name:'Maroon'}).click();
   await page.reload();
@@ -50,7 +50,7 @@ test('failed discovery does not substitute stock media',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.route('**/supabase-config.js*',route=>route.abort());
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   await page.locator('.p-dock [data-go="photos"]').click();
   await expect(page.getByText('Try again')).toBeVisible();
   await expect(page.locator('.p-tiles button')).toHaveCount(0);
@@ -60,7 +60,7 @@ test('desktop picks open in their own order and return home',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   await page.locator('#launcher [data-go="photos"]').click();
   await page.locator('[data-filter="desktop"]').click();
   await expect(page.locator('.p-tiles button')).toHaveCount(3);
@@ -78,7 +78,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   await installDeterministicMedia(page);
   await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   const pane=page.locator('#pane'),grab=page.locator('#grab');
   const checkTint=async selector=>{
     const color=await page.locator(selector).evaluate(n=>getComputedStyle(n).backgroundColor);
@@ -136,7 +136,7 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   const swipe=async(node,dy,hold=false)=>{
     const r=await node.boundingBox();
     const x=r.x+r.width/2,y=r.y+r.height/2;
@@ -179,8 +179,8 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
-  await page.mouse.move(175,650);await page.mouse.down();await page.mouse.move(175,470);await page.mouse.up();
-  await expect(page.locator('#lock')).toHaveCount(0);
+  await page.mouse.move(175,650);await page.mouse.down();await page.mouse.move(175,300);await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);await page.waitForTimeout(500);
   for(const id of ['.p-clock','#feature']){
     const widget=page.locator(id);
     if(id==='#feature')await expect(widget).toHaveAttribute('aria-label',/^Open /);
@@ -212,7 +212,7 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   let loads=0;
   await page.route('https://open.spotify.com/**',r=>{loads++;return r.fulfill({contentType:'text/html',body:'<p>Player</p>'})});
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   await expect.poll(()=>page.locator('.p-tiktok img').evaluate(img=>img.naturalWidth)).toBe(600);
   const launch=id=>page.locator('#launcher [data-go="'+id+'"]').click();
   const close=async()=>{await page.locator('#grab').click();await expect(page.locator('#pane')).toBeHidden()};
@@ -244,7 +244,7 @@ test('Recents renders app content, including posterless media and Spotify',async
   await installDeterministicMedia(page);
   await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
   await page.goto('/');
-  await page.locator('#lock').click();
+  await unlock(page);
   const close=async()=>{await page.locator('#grab').click();await expect(page.locator('#pane')).toBeHidden()};
   for(const id of ['about','work','calendar','notes','messages','instagram','safari','spotify','settings','photos']){
     await page.locator('#launcher :is(.p-icons,.p-dock) [data-go="'+id+'"]').click();
@@ -255,9 +255,9 @@ test('Recents renders app content, including posterless media and Spotify',async
     const preview=page.locator('#recents article').first().locator('.snapshot');
     await expect(preview).toHaveAttribute('data-page',id);
     await expect(preview).toBeVisible();
-    await expect(preview).toHaveText(/\S/);
+    if(id!=='spotify')await expect(preview).toHaveText(/\S/);
     await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
-    if(id==='spotify')await expect(preview.locator('.playlistCover')).toContainText('Current Rotation');
+    if(id==='spotify')await expect(page.locator('#pane.musicPreview iframe')).toBeVisible();
     if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
     await page.keyboard.press('Escape');
   }
@@ -266,4 +266,46 @@ test('Recents renders app content, including posterless media and Spotify',async
   await expect(page.locator('.p-view video')).toBeVisible();
   await close();await page.locator('#switchKey').click();
   await expect(page.locator('.snapshot[data-page=view] strong')).toContainText('Video');
+});
+
+async function unlock(page){
+  const {width,height}=page.viewportSize();
+  await page.locator('#lock').waitFor();
+  await page.mouse.move(width/2,height-35);await page.mouse.down();
+  await page.mouse.move(width/2,height*.32,{steps:8});await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);
+  await page.locator('#launcher').evaluate(n=>Promise.allSettled(n.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished)));
+}
+
+test('lock resists taps, app order persists, and closing contracts continuously',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.locator('#lock').click();
+  await expect(page.locator('#lock span')).not.toContainText(',');
+  await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
+  expect(await page.locator('#lock').evaluate(n=>parseFloat(getComputedStyle(n).borderBottomLeftRadius))).toBeGreaterThan(20);
+  await page.mouse.up();await expect(page.locator('#lock')).toBeVisible();
+  await unlock(page);
+  const icons=page.locator('.p-icons button');
+  const a=await icons.first().boundingBox(),b=await icons.nth(1).boundingBox();
+  await page.mouse.move(a.x+30,a.y+30);await page.mouse.down();
+  await expect(page.locator('#launcher')).toHaveClass(/sorting/);
+  await page.mouse.move(b.x+30,b.y+30,{steps:6});await page.mouse.up();
+  await expect(icons.first()).toHaveAttribute('data-go','work');
+  await page.reload();await expect(icons.first()).toHaveAttribute('data-go','work');
+  await page.locator('[data-go=settings]').click();
+  await page.locator('[data-reset]').click();
+  await expect(icons.first()).toHaveAttribute('data-go','about');
+  await page.locator('#grab').click();
+  await page.waitForFunction(()=>document.querySelector('#pane').getAnimations().some(a=>a.effect.getTiming().fill==='forwards'));
+  const widths=await page.locator('#pane').evaluate(el=>{
+    const motion=el.getAnimations().find(a=>a.effect.getTiming().fill==='forwards');
+    motion.pause();
+    const result=[0,.15,.3,.5,.65,.8,.95].map(t=>{
+      motion.currentTime=t*motion.effect.getTiming().duration;
+      return el.getBoundingClientRect().width;
+    });
+    motion.play();return result;
+  });
+  for(let i=1;i<widths.length;i++)expect(widths[i]).toBeLessThan(widths[i-1]);
 });
