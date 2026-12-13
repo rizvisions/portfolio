@@ -2260,7 +2260,7 @@
       const s=Math.min(.94,(cw-44)/w.offsetWidth,(ch-62)/w.offsetHeight);
       const count=Math.min(cols,list.length-Math.floor(i/cols)*cols);
       const x=innerWidth/2+(i%cols-(count-1)/2)*cw,y=80+ch*(Math.floor(i/cols)+.5);
-      const dx=x-w.offsetLeft-w.offsetWidth/2,dy=y-w.offsetTop-w.offsetHeight/2;
+      const dx=x-w.offsetLeft-w.offsetWidth/2,dy=y-desktop.getBoundingClientRect().top-w.offsetTop-w.offsetHeight/2;
       w.style.setProperty('--survey','translate('+dx+'px,'+dy+'px) scale('+s+')');w.classList.add('survey');
       const hit=document.createElement('button');hit.className='surveyHit';
       Object.assign(hit.style,{left:x+'px',top:y+'px',width:w.offsetWidth*s+'px',height:w.offsetHeight*s+'px'});

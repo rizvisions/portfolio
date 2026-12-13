@@ -916,7 +916,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         const a=d.catchFrame;
         const blend=a?Math.max(0,1-Math.abs(y)/135):0;
         const matrix=a?new DOMMatrix(a.transform==='none'?undefined:a.transform):new DOMMatrix();
-        const scale=1-.47*p+(matrix.a-1)*blend;
+        const scale=(1-.47*p)*(1+(matrix.a-1)*blend);
         const tx=x*.24+matrix.m41*blend,ty=-Math.min(92,lift*.29)+matrix.m42*blend;
         pane.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+scale+')';
         pane.style.borderRadius=Math.max((parseFloat(a?.borderRadius)||0)*blend,Math.min(60,Math.sqrt(lift)*6))+'px';
