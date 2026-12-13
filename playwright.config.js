@@ -13,6 +13,7 @@ export default defineConfig({
     video: "retain-on-failure"
   },
   projects: [
+    { name: "phone-webkit", testMatch: /phone\.spec\.js$/, grep: /wallpaper persists|swipe between pages|stack gestures|live app opening|lock resists taps/, use: { browserName: "webkit", viewport: { width:390, height:844 }, hasTouch:true, isMobile:true } },
     { name: "macbook-air", use: { browserName: "chromium", viewport: { width: 1440, height: 900 } } },
     { name: "compact-mac", use: { browserName: "chromium", viewport: { width: 1280, height: 800 } } }
   ],

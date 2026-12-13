@@ -266,3 +266,28 @@ test("shows the selection marquee while dragging on the desktop", async ({ page 
   await page.mouse.up();
   await expect(page.locator("#selectionRectangle")).toBeHidden();
 });
+
+test('tile, inspect live windows and switch workspaces without closing apps',async({page})=>{
+  const win=await openDesktopApp(page,'instagram');
+  await page.keyboard.press('Alt+Shift+ArrowLeft');
+  expect((await win.boundingBox()).width).toBeLessThanOrEqual(page.viewportSize().width/2);
+  await page.keyboard.press('F3');
+  await expect(page.locator('#overview .surveyHit')).toHaveCount(1);
+  await page.getByRole('button',{name:'Desktop 2',exact:true}).click();
+  await expect(win).toBeHidden();
+  await page.keyboard.press('F3');
+  await page.getByRole('button',{name:'Desktop 1',exact:true}).click();
+  await expect(win).toBeVisible();
+  await page.keyboard.press('F3');
+  await page.locator('.surveyHit').click();
+  await expect(page.locator('#overview')).toHaveCount(0);
+});
+test('control center and desktop icon context actions',async({page})=>{
+  await page.locator('#controlCenterButton').click();
+  await page.locator('#screenLight').press('ArrowLeft');
+  expect(await page.locator('#os').evaluate(n=>Number(n.style.getPropertyValue('--dim')))).toBeGreaterThan(0);
+  await page.keyboard.press('Escape');
+  await page.locator('.desktop-item[data-id=notes]').click({button:'right'});
+  await page.locator('#iconActions [data-action=open-icon]').click();
+  await expect(page.locator('[data-app-window=notes]')).toBeVisible();
+});
