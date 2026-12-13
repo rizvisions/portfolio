@@ -321,6 +321,7 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await expect(page.locator('#launcher')).toHaveClass(/sorting/);
   await page.mouse.move(b.x+30,b.y+30,{steps:6});
   await expect(page.locator('#os > .liftedIcon')).toBeVisible();
+  await expect.poll(async()=> (await icons.nth(1).boundingBox()).x).toBeLessThan(a.x+15);
   await page.mouse.up();
   await expect(page.locator('.liftedIcon')).toHaveCount(0);
   await expect(icons.first()).toHaveAttribute('data-go','work');
@@ -364,4 +365,19 @@ test('cached vector clock remains visible during a rolling release',async({page}
     return time.firstElementChild.getBoundingClientRect().width;
   });
   expect(width).toBeGreaterThan(300);
+});
+
+test('a live app opening can be caught without snapping to full screen',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');await unlock(page);
+  await page.locator('.p-icons [data-go=settings]').click();
+  const before=await page.locator('#pane').evaluate(el=>{
+    const a=el.getAnimations()[0];a.pause();a.currentTime=85;
+    return el.getBoundingClientRect().width;
+  });
+  const bar=await page.locator('#grab').boundingBox();
+  await page.mouse.move(bar.x+bar.width/2,bar.y+bar.height/2);
+  await page.mouse.down();
+  expect((await page.locator('#pane').boundingBox()).width).toBeCloseTo(before,0);
+  await page.mouse.up();
 });

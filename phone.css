@@ -483,3 +483,13 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 /* A cached mobile script can still render the previous vector clock. */
 #lock time:has(>svg){width:90%}
 #lock time>svg{display:block;width:100%;height:min(41dvh,92vw)}
+
+#launcher.sorting :is(.p-icons,.p-dock) button{transition:translate .19s cubic-bezier(.2,.8,.25,1)}
+#launcher .p-clock .departing,#feature .departing{position:absolute;inset:0;display:flex!important;pointer-events:none;z-index:3}
+#lock .rim{overflow:hidden;contain:paint;background:none}
+#lock .rim i{position:absolute;left:0;right:0;height:3px;background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1.5px,transparent 1.5px)}
+#os.pocket{--edge:rgb(255 255 255 / .44)}
+#os.pocket[data-wallpaper=grid]{--edge:rgb(255 255 255 / .88)}
+#launcher .p-dock,#launcher #switchKey,#pane details[open]{box-shadow:inset 0 1px 1px var(--edge),inset 1px 0 2px #fff2,inset 0 -1px 1px #0002,0 6px 18px #0002}
+#launcher .p-dock{background-image:linear-gradient(148deg,#ffffff1a,transparent 32% 78%,#ffffff0d),linear-gradient(var(--dock-glass-top),var(--dock-glass-bottom))}
+@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){#lock .rim,#launcher .p-dock,#launcher #switchKey{backdrop-filter:none;-webkit-backdrop-filter:none}#launcher.sorting button{transition:none!important}}

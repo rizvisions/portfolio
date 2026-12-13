@@ -308,6 +308,7 @@
       file.addEventListener("pointerdown", (event) => beginDesktopObjectDrag(event, file));
       file.addEventListener("click", (event) => {
         event.stopPropagation();
+        if(file._toggled){delete file._toggled;return}
         if (file._suppressClick) return;
         selectDesktopPhoto(file, event.shiftKey || event.metaKey || event.ctrlKey);
       });
@@ -385,6 +386,11 @@
     if (event.button !== 0) return;
     event.preventDefault(); event.stopPropagation();
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    if(additive){
+      target._toggled=true;
+      if(target.classList.contains('photo-file'))selectDesktopPhoto(target,true);else selectDesktopItem(target,true);
+      return;
+    }
     if (!target.classList.contains("selected")) {
       if (target.classList.contains("photo-file")) selectDesktopPhoto(target, additive);
       else selectDesktopItem(target, additive);
@@ -460,6 +466,8 @@
       });
     };
     const finish = () => {
+      desktop._suppressClear=selectionRectangle.offsetWidth>4||selectionRectangle.offsetHeight>4;
+      setTimeout(()=>desktop._suppressClear=false,0);
       window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish);
       selectionRectangle.hidden = true;
       selectionRectangle.classList.remove("active");
@@ -520,7 +528,7 @@
     if (!definition) return null;
     const fragment = windowTemplate.content.cloneNode(true);
     const win = $(".mac-window", fragment);
-    win.dataset.appWindow = appId;
+    win.dataset.appWindow = appId;win.dataset.space=String(space);
     win.dataset.appName = definition.name || definition.title;
     win.setAttribute("aria-label", definition.title);
     $(".window-title", win).textContent = definition.title;
@@ -538,7 +546,7 @@
     let win = windowsRoot.querySelector(`[data-app-window="${CSS.escape(appId)}"]`);
     if (!win) win = createWindow(appId);
     if (!win) return null;
-    win.hidden = false; win.classList.remove("minimizing"); focusWindow(win); playSound("open"); renderDock(); bounceDock(appId);
+    reveal(win); focusWindow(win); playSound("open"); renderDock(); bounceDock(appId);
     return win;
   }
 
@@ -547,7 +555,7 @@
     const appId = `project-${projectId}`;
     let win = windowsRoot.querySelector(`[data-app-window="${CSS.escape(appId)}"]`);
     if (!win) win = createWindow(appId, { name:"Finder", title:project.title, size:[980,650], min:[660,440], render:() => renderProject(project, projectId) });
-    win.hidden = false; focusWindow(win); playSound("open");
+    reveal(win); focusWindow(win); playSound("open");
     return win;
   }
 
@@ -677,7 +685,7 @@
       wireMediaPlayback(win, media);
       syncMediaWindowToIntrinsic(win, media, type);
     }
-    win.hidden = false; focusWindow(win); playSound("open");
+    reveal(win); focusWindow(win); playSound("open");
     return win;
   }
 
@@ -691,7 +699,7 @@
   }
 
   function saveWindowRect(win) {
-    if (!win || win.classList.contains("maximized") || win.classList.contains("war-immersive")) return;
+    if (!win || win.hidden || win.classList.contains("maximized") || win.classList.contains("war-immersive")) return;
     const appId = win.dataset.appWindow;
     state.windows[appId] = { left:win.offsetLeft, top:win.offsetTop, width:win.offsetWidth, height:win.offsetHeight };
     saveState();
@@ -706,9 +714,34 @@
     renderDock();
   }
 
+  const quiet = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function dockFrame(win) {
+    const id=win.dataset.appWindow;
+    const icon=$$('.dock-item',dock).find(b=>b.dataset.app===id)||$('.dock-item[data-dock-key="finder"]',dock)||dock;
+    const r=icon.getBoundingClientRect(), w=win.getBoundingClientRect();
+    const dx=r.left+r.width/2-w.left-w.width/2,dy=r.top+r.height/2-w.top-w.height/2;
+    return {transform:'translate('+dx+'px,'+dy+'px) scale('+Math.min(.25,48/w.width)+')',opacity:0};
+  }
+  function reveal(win){
+    const wasHidden=win.hidden;
+    win.dataset.space=String(space);delete win.dataset.parked;
+    if(win._flight)win._flight.onfinish=null;
+    win._flight?.cancel();win._flight=null;win.hidden=false;win.inert=false;
+    if(wasHidden&&!quiet())win._flight=win.animate([dockFrame(win),{transform:'none',opacity:1}],{duration:290,easing:'cubic-bezier(.2,.8,.25,1)'});
+  }
   function minimizeWindow(win = activeWindow) {
-    if (!win) return; win._terminalReturnDesktop?.(); saveWindowRect(win); win.classList.add("minimizing");
-    setTimeout(() => { win.hidden = true; win.classList.remove("minimizing"); activeWindow = $$(".mac-window:not([hidden])", windowsRoot).sort((a,b)=>Number(a.style.zIndex)-Number(b.style.zIndex)).pop() || null; if (activeWindow) focusWindow(activeWindow); else activeAppName.textContent = "Rizvisions"; renderDock(); }, 210);
+    if(!win||win.hidden||win.inert)return;
+    win._terminalReturnDesktop?.();saveWindowRect(win);win._flight?.cancel();win.inert=true;
+    const finish=()=>{
+      if(!win.isConnected)return;
+      win.hidden=true;win.inert=false;win._flight=null;
+      activeWindow=visibleWindows()[0]||null;
+      if(activeWindow)focusWindow(activeWindow);else activeAppName.textContent="Rizvisions";
+      renderDock();
+    };
+    if(quiet())return finish();
+    win._flight=win.animate([{transform:'none',opacity:1},dockFrame(win)],{duration:265,easing:'cubic-bezier(.4,0,.65,1)'});
+    win._flight.onfinish=finish;
   }
 
   function zoomWindow(win = activeWindow) {
@@ -726,6 +759,10 @@
   }
 
   function wireWindow(win, definition) {
+    win.addEventListener('dblclick',event=>{
+      if(definition.lockAspect||win.classList.contains('war-immersive')||event.target.closest('button,input,textarea,a,[contenteditable],[data-resize]'))return;
+      if(event.clientY-win.getBoundingClientRect().top<=50)zoomWindow(win);
+    });
     win.addEventListener("pointerdown", (event) => {
       focusWindow(win);
       if (event.defaultPrevented || win.classList.contains("maximized") || win.classList.contains("war-immersive")) return;
@@ -767,9 +804,22 @@
     if (event.button !== 0 || event.target.closest?.("button,input,textarea,a,iframe,[contenteditable='true']") || win.classList.contains("maximized")) return;
     event.preventDefault(); focusWindow(win);
     const startX = event.clientX, startY = event.clientY, startLeft = win.offsetLeft, startTop = win.offsetTop;
-    const move = (moveEvent) => { const clamped = clampDraggedWindowRect({ left:startLeft+moveEvent.clientX-startX, top:startTop+moveEvent.clientY-startY, width:win.offsetWidth, height:win.offsetHeight }); win.style.left=`${clamped.left}px`; win.style.top=`${clamped.top}px`; };
-    const finish = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); saveWindowRect(win); };
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", finish, { once:true });
+    let side;
+    const move = e=>{
+      const r=clampDraggedWindowRect({left:startLeft+e.clientX-startX,top:startTop+e.clientY-startY,width:win.offsetWidth,height:win.offsetHeight});
+      win.style.left=r.left+'px';win.style.top=r.top+'px';
+      side=win._windowDefinition.lockAspect?'':e.clientX<12?'left':e.clientX>innerWidth-12?'right':e.clientY<8?'full':'';
+      hint.hidden=!side;
+      if(side)Object.assign(hint.style,tileRect(side));
+    };
+    const finish=e=>{
+      for(const type of ['pointerup','pointercancel','blur'])window.removeEventListener(type,finish);
+      window.removeEventListener('pointermove',move);hint.hidden=true;
+      if(side&&e.type==='pointerup')tile(win,side);
+      else saveWindowRect(win);
+    };
+    window.addEventListener('pointermove',move);
+    for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,finish);
   }
 
   function beginWindowResize(event, win, direction, definition) {
@@ -848,10 +898,11 @@
       } else {
         button.innerHTML = `<img src="${item.icon}" alt="">${item.badge ? `<span class="notification-badge dock-badge">${item.badge}</span>` : ""}<span class="running-dot"></span>`;
       }
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();closeMenus();
         if (button._suppressClick) return;
         const existing = windowsRoot.querySelector(`[data-app-window="${CSS.escape(item.app)}"]`);
-        if (existing?.hidden) { existing.hidden=false; focusWindow(existing); playSound("open"); renderDock(); }
+        if (existing?.hidden||existing?.inert) { reveal(existing); focusWindow(existing); playSound("open"); renderDock(); }
         else openApp(item.app);
       });
       if (!temporary) wireDockDrag(button, key);
@@ -2136,6 +2187,10 @@
   function hashString(value){let hash=0;for(const char of String(value))hash=((hash<<5)-hash)+char.charCodeAt(0);return hash|0;}
 
   function handleAction(action){
+    if(action==='overview')overview();
+    if(action==='tile-left'||action==='tile-right')tile(activeWindow,action.slice(5));
+    if(action==='open-icon'&&menuIcon)openApp(menuIcon.dataset.app);
+    if(action==='pin-icon'&&menuIcon)addAppToDock(menuIcon.dataset.dockKey,innerWidth);
     if(action==="open-about")openApp("about");
     if(action==="open-settings")openApp("settings");
     if(action==="reset-layout")resetLayout();
@@ -2153,12 +2208,107 @@
     if(action==="bring-photo-front"){const file=desktopPhotosRoot.querySelector(`[data-photo-id="${CSS.escape(contextPhotoId||"")}"]`);if(file){file.style.zIndex=String(++photoZCounter);persistObjectPosition(file);saveState();}}
     if(action==="reset-photo-position"){if(contextPhotoId&&defaultPhotos[contextPhotoId]){state.photos[contextPhotoId]=clone(defaultPhotos[contextPhotoId]);applyPhotoLayout();saveState();showToast("Desktop position reset");}}
     if(action==="dock-reset")resetDock();
-    if(action==="dock-magnification"){state.dockMagnification=!state.dockMagnification;dock.classList.toggle("no-magnify",!state.dockMagnification);saveState();showToast(state.dockMagnification?"Dock magnification on":"Dock magnification off");}
+    if(action==="dock-magnification"){clearWave();state.dockMagnification=!state.dockMagnification;dock.classList.toggle("no-magnify",!state.dockMagnification);saveState();showToast(state.dockMagnification?"Dock magnification on":"Dock magnification off");}
     if(action==="media-help")window.open("/admin", "_blank", "noopener");
     if(action==="show-shortcuts")showToast("⌘Space Spotlight · ⌘N Finder · ⌘M Minimize · ⌘W Close");
   }
 
+  const hint=document.createElement('div');
+  let menuIcon,overviewPanel,space=1;
+  function visibleWindows(){
+    return $$('.mac-window:not([hidden])',windowsRoot).filter(w=>!w.inert).sort((a,b)=>Number(b.style.zIndex)-Number(a.style.zIndex));
+  }
+  function tileRect(side){
+    const a=mediaWorkArea(),width=(a.right-a.left-(side==='full'?0:8))/(side==='full'?1:2);
+    return {top:a.top+'px',left:(side==='right'?a.right-width:a.left)+'px',width:width+'px',height:a.bottom-a.top+'px'};
+  }
+  function tile(win,side){
+    if(!win||win._windowDefinition.lockAspect||win.classList.contains('war-immersive'))return;
+    if(side==='full'){if(!win.classList.contains('maximized'))zoomWindow(win);return}
+    win.classList.remove('maximized');Object.assign(win.style,tileRect(side));
+    saveWindowRect(win);focusWindow(win);
+  }
+  function switchSpace(next){
+    space=next;
+    for(const w of $$('.mac-window',windowsRoot)){
+      if(!w.hidden&&Number(w.dataset.space)!==space){w.hidden=true;w.dataset.parked='1'}
+      else if(w.dataset.parked&&Number(w.dataset.space)===space){delete w.dataset.parked;w.hidden=false}
+    }
+    activeWindow=visibleWindows()[0]||null;
+    if(activeWindow)focusWindow(activeWindow);else activeAppName.textContent='Rizvisions';
+  }
+  function exitOverview(){
+    if(!overviewPanel)return;
+    overviewPanel.remove();overviewPanel=null;
+    for(const w of $$('.survey',windowsRoot)){w.classList.remove('survey');w.style.removeProperty('--survey')}
+  }
+  function overview(){
+    if(overviewPanel)return exitOverview();
+    if(document.fullscreenElement||$('.war-immersive'))return;
+    closeMenus();closeSpotlight();
+    const list=visibleWindows(),cols=Math.min(list.length,Math.ceil(Math.sqrt(list.length*innerWidth/innerHeight)))||1;
+    const rows=Math.ceil(list.length/cols)||1,cw=innerWidth/cols,ch=(innerHeight-165)/rows;
+    const panel=overviewPanel=document.createElement('div');
+    panel.id='overview';panel.setAttribute('aria-label','Mission Control');
+    panel.onclick=e=>{if(e.target===panel)exitOverview()};
+    const spaces=document.createElement('nav');panel.append(spaces);
+    for(const i of [1,2]){
+      const b=document.createElement('button');b.textContent='Desktop '+i;b.setAttribute('aria-pressed',String(space===i));
+      b.onclick=()=>{exitOverview();switchSpace(i)};spaces.append(b);
+    }
+    list.forEach((w,i)=>{
+      const s=Math.min(.94,(cw-44)/w.offsetWidth,(ch-62)/w.offsetHeight);
+      const count=Math.min(cols,list.length-Math.floor(i/cols)*cols);
+      const x=innerWidth/2+(i%cols-(count-1)/2)*cw,y=80+ch*(Math.floor(i/cols)+.5);
+      const dx=x-w.offsetLeft-w.offsetWidth/2,dy=y-w.offsetTop-w.offsetHeight/2;
+      w.style.setProperty('--survey','translate('+dx+'px,'+dy+'px) scale('+s+')');w.classList.add('survey');
+      const hit=document.createElement('button');hit.className='surveyHit';
+      Object.assign(hit.style,{left:x+'px',top:y+'px',width:w.offsetWidth*s+'px',height:w.offsetHeight*s+'px'});
+      const label=document.createElement('span');label.textContent=w.getAttribute('aria-label');hit.append(label);
+      hit.onclick=()=>{exitOverview();focusWindow(w)};panel.append(hit);
+    });
+    os.append(panel);panel.querySelector('button').focus();
+  }
+  function clearWave(){for(const item of $$('.dock-item',dock))item.style.removeProperty('--wave')}
+  function wireShell(){
+    hint.id='snapHint';hint.hidden=true;desktop.append(hint);
+    dock.addEventListener('pointermove',e=>{
+      if(!state.dockMagnification||quiet()||e.buttons)return;
+      const x=e.clientX-dock.getBoundingClientRect().left;
+      for(const b of $$('.dock-item',dock)){
+        const dist=x-b.offsetLeft-b.offsetWidth/2;
+        const f=Math.exp(-dist*dist/5200);
+        b.style.setProperty('--wave','translate('+(-dist*f*.46)+'px,'+(-5*f)+'px) scale('+(1+.37*f)+')');
+      }
+    });
+    for(const event of ['pointerleave','pointerdown'])dock.addEventListener(event,clearWave);
+    const light=$('#screenLight');
+    light.value=state.brightness;
+    const update=()=>os.style.setProperty('--dim',String(1-light.value/100));
+    update();light.oninput=()=>{state.brightness=Number(light.value);update();saveState()};
+    const icons=$('#iconActions');
+    for(const node of iconNodes)node.addEventListener('contextmenu',e=>{
+      e.preventDefault();e.stopPropagation();closeMenus();menuIcon=node;selectDesktopItem(node);
+      icons.classList.add('open');positionPopover(icons,e.clientX,e.clientY);
+    });
+    window.addEventListener('resize',exitOverview);
+    document.addEventListener('keydown',e=>{
+      if(e.target.closest('input,textarea,[contenteditable]')||$('.war-immersive')||document.fullscreenElement)return;
+      if(e.key==='Escape'&&overviewPanel){e.preventDefault();exitOverview();return}
+      if(e.key==='F3'||(e.ctrlKey&&e.key==='ArrowUp')){e.preventDefault();overview();return}
+      if(overviewPanel)return;
+      if(e.altKey&&e.shiftKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
+        e.preventDefault();tile(activeWindow,e.key==='ArrowLeft'?'left':'right');return;
+      }
+      if((e.metaKey||e.ctrlKey)&&e.code==='Backquote'){
+        e.preventDefault();const list=visibleWindows();if(list.length>1)focusWindow(list.at(-1));
+      }
+      if(e.altKey&&e.key==='F4'){e.preventDefault();closeWindow()}
+      if((e.ctrlKey||e.metaKey)&&e.key==='a'&&!activeWindow){e.preventDefault();[...iconNodes,...$$('.photo-file',desktopPhotosRoot)].forEach(n=>n.classList.add('selected'))}
+    });
+  }
   function bindEvents(){
+    wireShell();
     $$(".menu-trigger").forEach((trigger)=>trigger.addEventListener("click",(event)=>{event.stopPropagation();toggleMenu(trigger);}));
     controlCenterButton?.addEventListener("click",(event)=>{event.stopPropagation();const open=controlCenter.classList.contains("open");closeMenus();controlCenter.classList.toggle("open",!open);controlCenter.setAttribute("aria-hidden",String(open));});
     clockButton?.addEventListener("click",(event)=>{event.stopPropagation();const open=notificationCenter.classList.contains("open");closeMenus();notificationCenter.classList.toggle("open",!open);notificationCenter.setAttribute("aria-hidden",String(open));});
@@ -2171,13 +2321,13 @@
     desktop.addEventListener("pointerdown",beginMarqueeSelection);
     desktop.addEventListener("contextmenu",(event)=>{if(event.target.closest(".mac-window,.dock,.desktop-item,.photo-file,.menu-bar"))return;event.preventDefault();closeMenus();positionPopover(contextMenu,event.clientX,event.clientY);contextMenu.classList.add("open");});
     dock.addEventListener("contextmenu",(event)=>{event.preventDefault();event.stopPropagation();closeMenus();positionPopover(dockContextMenu,event.clientX,event.clientY);dockContextMenu.classList.add("open");});
-    iconNodes.forEach((item)=>{item.addEventListener("pointerdown",(event)=>beginDesktopObjectDrag(event,item));item.addEventListener("click",(event)=>{event.stopPropagation();if(item._suppressClick)return;selectDesktopItem(item,event.shiftKey||event.metaKey||event.ctrlKey);});item.addEventListener("dblclick",()=>openApp(item.dataset.app));});
+    iconNodes.forEach((item)=>{item.addEventListener("pointerdown",(event)=>beginDesktopObjectDrag(event,item));item.addEventListener("click",(event)=>{event.stopPropagation();if(item._toggled){delete item._toggled;return}if(item._suppressClick)return;selectDesktopItem(item,event.shiftKey||event.metaKey||event.ctrlKey);});item.addEventListener("dblclick",()=>openApp(item.dataset.app));});
     document.addEventListener("click",(event)=>{
       const project=event.target.closest("[data-project]");if(project){event.preventDefault();openProject(project.dataset.project);return;}
       const external=event.target.closest("[data-external]");if(external){event.preventDefault();window.open(external.dataset.external,"_blank","noopener");return;}
       const app=event.target.closest("[data-app]");if(app&&!app.classList.contains("desktop-item")){event.preventDefault();openApp(app.dataset.app);return;}
       const action=event.target.closest("[data-action]");if(action){event.preventDefault();handleAction(action.dataset.action);closeMenus();return;}
-      const wallpaper=event.target.closest("[data-wallpaper]");if(wallpaper){event.preventDefault();setWallpaper(wallpaper.dataset.wallpaper);closeMenus();return;}
+      const wallpaper=event.target.closest("button[data-wallpaper]");if(wallpaper){event.preventDefault();setWallpaper(wallpaper.dataset.wallpaper);closeMenus();return;}
       if(!event.target.closest(".menu-bar,.menu-popover,.context-menu,.control-center-panel,.notification-center,.spotlight-panel"))closeMenus();
       if((event.target===desktop||event.target.classList.contains("wallpaper"))&&!desktop._suppressClear)clearDesktopSelection();
     });
@@ -2192,7 +2342,7 @@
       if(event.key.toLowerCase()==="w"){event.preventDefault();closeWindow();}
       if(event.key.toLowerCase()==="m"){event.preventDefault();minimizeWindow();}
     });
-    window.addEventListener("resize",()=>{$$(".mac-window",windowsRoot).forEach((win)=>{if(win.classList.contains("maximized"))return;const def=appDefinitions[win.dataset.appWindow]||{min:[500,350]};const rect=clampWindowRect({left:win.offsetLeft,top:win.offsetTop,width:win.offsetWidth,height:win.offsetHeight},def);Object.assign(win.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});});});
+    window.addEventListener("resize",()=>{$$(".mac-window",windowsRoot).forEach((win)=>{if(win.hidden||win.classList.contains("maximized"))return;const def=appDefinitions[win.dataset.appWindow]||{min:[500,350]};const rect=clampWindowRect({left:win.offsetLeft,top:win.offsetTop,width:win.offsetWidth,height:win.offsetHeight},def);Object.assign(win.style,{left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});});});
     os.addEventListener("dragstart",(event)=>event.preventDefault(),true);
   }
 
