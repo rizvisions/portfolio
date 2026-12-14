@@ -259,6 +259,7 @@
   function applyDisplayState() {
     if (volumeSlider) volumeSlider.value = String(Number(state.volume ?? 54));
     ccFocus?.classList.toggle("active", Boolean(state.focus));
+    ccFocus?.setAttribute("aria-pressed",String(Boolean(state.focus)));
     const focusLabel = $("#ccFocusLabel"); if (focusLabel) focusLabel.textContent = state.focus ? "On" : "Off";
     os.classList.toggle("focus-mode", Boolean(state.focus));
   }
@@ -2249,7 +2250,7 @@
     const list=visibleWindows(),cols=Math.min(list.length,Math.ceil(Math.sqrt(list.length*innerWidth/innerHeight)))||1;
     const rows=Math.ceil(list.length/cols)||1,cw=innerWidth/cols,ch=(innerHeight-165)/rows;
     const panel=overviewPanel=document.createElement('div');
-    panel.id='overview';panel.setAttribute('aria-label','Mission Control');
+    panel.id='overview';panel.setAttribute('aria-label','Window overview');
     panel.onclick=e=>{if(e.target===panel)exitOverview()};
     const spaces=document.createElement('nav');panel.append(spaces);
     for(const i of [1,2]){

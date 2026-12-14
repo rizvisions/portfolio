@@ -276,7 +276,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 
 
 
-.locked #launcher{opacity:0;transition:none}
+.locked #launcher{opacity:1;transition:none}
 #external{border:0;border-radius:32px;padding:24px 16px 16px;background:#f7f7facf;color:#111;width:min(86%,340px);text-align:center;backdrop-filter:blur(30px) saturate(180%);box-shadow:0 20px 70px #0003,inset 0 1px 1px white}
 #external::backdrop{background:#0005}
 #external p{font-size:14px;margin:6px 0 20px}
@@ -444,9 +444,10 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #wall{background-image:none}
 #wall:before{content:'';position:absolute;inset:0;background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:43px 43px;mask-image:linear-gradient(transparent,#000 12%,#000 86%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 12%,#000 86%,transparent)}
 #wall .p-sign{top:73%;width:43%;left:28.5%;opacity:.07}
-.locked #wall .p-sign{visibility:hidden}
+
 #unlockSurface{container-type:inline-size}
-#lock{background:none;box-shadow:none}
+#lock{background:color-mix(in srgb,var(--wall-base) 38%,transparent);box-shadow:none;-webkit-backdrop-filter:blur(17px) saturate(135%);backdrop-filter:blur(17px) saturate(135%)}
+@media(prefers-reduced-transparency:reduce){#lock{background:var(--wall-base);backdrop-filter:none;-webkit-backdrop-filter:none}}
 #lock time{font:540 32vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.065em;padding-right:.065em;margin-top:1dvh;opacity:.92}
 #lock .rim{inset:auto 0 0;height:56px;background-position:center calc(var(--lift,0px) + 56px);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);mask-image:linear-gradient(transparent,black);box-shadow:inset 0 -1px 1px #fffa,inset 0 -6px 9px #ffffff24,inset 0 -10px 15px #18283814}
 #launcher,#launcher *,#recents,#recents *,#unlockSurface *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none;-webkit-user-drag:none}
@@ -493,3 +494,9 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #launcher .p-dock,#launcher #switchKey,#pane details[open]{box-shadow:inset 0 1px 1px var(--edge),inset 1px 0 2px #fff2,inset 0 -1px 1px #0002,0 6px 18px #0002}
 #launcher .p-dock{background-image:linear-gradient(148deg,#ffffff1a,transparent 32% 78%,#ffffff0d),linear-gradient(var(--dock-glass-top),var(--dock-glass-bottom))}
 @media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){#lock .rim,#launcher .p-dock,#launcher #switchKey{backdrop-filter:none;-webkit-backdrop-filter:none}#launcher.sorting button{transition:none!important}}
+
+#launcher .inFlight>:first-child{visibility:hidden}
+#os .flightArt{position:absolute;left:50%;top:50%;translate:-50% -50%;margin:0;pointer-events:none;z-index:9;will-change:transform,opacity}
+#recents{gap:0}
+#recents article+article{margin-left:-19%}
+#recents .resume{transform-origin:center;will-change:transform}

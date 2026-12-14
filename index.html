@@ -18,8 +18,8 @@
   <title>Rizvisions</title>
   <meta name="description" content="The internet home of Riz Zaheer — work, photography, projects, notes, and whatever else." />
   <link rel="icon" href="assets/icons/macos/rizvisions.png" />
-  <link rel="stylesheet" href="styles.css?v=os26013" />
-  <link rel="stylesheet" href="phone.css?v=os26013">
+  <link rel="stylesheet" href="styles.css?v=os261214a" />
+  <link rel="stylesheet" href="phone.css?v=os261214a">
 </head>
 <body class="focus-pending">
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
@@ -96,7 +96,7 @@
       <div class="menu-separator"></div>
       <button role="menuitem" data-action="tile-left">Tile Left <kbd>⌥⇧←</kbd></button>
       <button role="menuitem" data-action="tile-right">Tile Right <kbd>⌥⇧→</kbd></button>
-      <button role="menuitem" data-action="overview">Mission Control <kbd>F3</kbd></button>
+      <button role="menuitem" data-action="overview">Window overview <kbd>F3</kbd></button>
       <button role="menuitem" data-action="bring-all-front">Bring All to Front</button>
     </div>
     <div class="menu-popover" id="help-menu" role="menu">
@@ -186,7 +186,7 @@
         <button role="menuitem" data-action="pin-icon">Add to Dock</button>
       </div>
       <div class="context-menu" id="desktopContextMenu" role="menu">
-        <button role="menuitem" data-action="overview">Mission Control</button>
+        <button role="menuitem" data-action="overview">Window overview</button>
         <button role="menuitem" data-action="open-spotlight">Spotlight Search <kbd>⌘Space</kbd></button>
         <button role="menuitem" data-app="work">New Finder Window</button>
         <button role="menuitem" data-app="notes">New Note</button>
@@ -216,10 +216,10 @@
       <div class="control-center-panel liquid-panel" id="controlCenterPanel" aria-hidden="true">
         <div class="cc-header"><strong>Control Center</strong><small>Rizvisions</small></div>
         <button class="cc-focus-row" id="ccFocus" type="button">
-          <span class="cc-focus-icon">☾</span><span><strong>Focus</strong><small id="ccFocusLabel">Off</small></span><i></i>
+          <span class="cc-focus-icon">☾</span><span><strong>Dim widgets &amp; hide badges</strong><small id="ccFocusLabel">Off</small></span><i></i>
         </button>
-        <label class="cc-volume-row">Brightness<input type="range" min="42" max="100" id="screenLight"></label>
-        <button type="button" class="cc-focus-row" data-action="overview">Mission Control <kbd>F3</kbd></button>
+        <button type="button" class="cc-focus-row" data-action="overview"><span class="cc-focus-icon" aria-hidden="true"><svg width="21" height="17" viewBox="0 0 21 17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="8" height="15" rx="2"/><rect x="12" y="1" width="8" height="6" rx="1.5"/><rect x="12" y="10" width="8" height="6" rx="1.5"/></svg></span><span><strong>Window overview</strong><small>See windows &amp; switch desktops</small></span><kbd>F3</kbd></button>
+        <label class="cc-volume-row"><span>Brightness</span><input type="range" min="42" max="100" id="screenLight"></label>
         <label class="cc-volume-row"><span>Sound</span><input id="volumeSlider" type="range" min="0" max="100" value="54" /></label>
         <div class="cc-section-label">Appearance</div>
         <div class="cc-appearance-row" aria-label="Appearance shortcuts">
@@ -294,7 +294,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os26013"></script>
-  <script src="app.js?v=os26013"></script>
+  <script src="phone.js?v=os261214a"></script>
+  <script src="app.js?v=os261214a"></script>
 </body>
 </html>
