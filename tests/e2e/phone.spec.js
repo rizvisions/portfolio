@@ -245,7 +245,15 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await page.waitForFunction(()=>document.querySelector('#pane').getAnimations().some(a=>a.effect.getTiming().fill==='forwards'));
   expect(await page.locator('#musicHost').evaluate(n=>n.getAnimations().some(a=>a.effect.getTiming().fill==='forwards'))).toBe(true);
   await expect(page.locator('#pane')).toBeHidden();
-  await launch('settings');await close();await launch('spotify');
+  await launch('settings');
+  await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await page.mouse.move(190,820);await page.mouse.down();await page.mouse.move(190,705,{steps:6});
+  await expect.poll(()=>page.locator('#musicHost').evaluate(n=>{
+    const r=n.getBoundingClientRect();return r.left<0&&r.right>20&&r.right<180;
+  })).toBe(true);
+  await page.mouse.move(190,820,{steps:6});await page.mouse.up();
+  await expect(page.locator('#pane')).toHaveCSS('transform','none');
+  await close();await launch('spotify');
   await expect(player).toHaveAttribute('data-session','playing');
   expect(loads).toBe(1);
   await close();await page.locator('#switchKey').click();

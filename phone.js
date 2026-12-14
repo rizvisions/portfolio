@@ -555,11 +555,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   switchKey.onclick=()=>showTray();
   let maskedScene,resuming=false,musicCard,tracking=0,busy=false;
   function followMusic(){
-    if(!musicCard||tray.hidden)return;
+    if(!musicCard||(tray.hidden&&!peekMusic))return;
     const r=musicCard.getBoundingClientRect(),box=root.getBoundingClientRect();
     // The iframe must stay mounted below the scroll surface. Cut its rounded
     // silhouette out of the preceding card, including during vertical dismissal.
-    const left=musicCard.closest('article').previousElementSibling?.querySelector('.scene');
+    const left=musicCard.closest('article')?.previousElementSibling?.querySelector('.scene');
     if(left!==maskedScene){
       if(maskedScene)maskedScene.style.clipPath='';
       maskedScene=left;
@@ -577,7 +577,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     tracking=requestAnimationFrame(followMusic);
   }
   function parkMusic(){
-    cancelAnimationFrame(tracking);musicCard=null;maskedScene=null;player.style.borderRadius='';
+    cancelAnimationFrame(tracking);tracking=0;musicCard=null;maskedScene=null;player.style.borderRadius='';
     player.classList.remove('musicPreview','behindPane');player.style.transform='';
     player.setAttribute('aria-hidden','true');
   }
@@ -810,12 +810,13 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       root.insertBefore(peekCard,pane);
       if(id==='spotify'&&player.firstChild){
         peekMusic=true;musicCard=peekCard;player.inert=true;
-        player.classList.add('musicPreview','behindPane');followMusic();
+        player.classList.add('musicPreview','behindPane');
       }else{
         peekCard.append(item.preview);item.preview.scrollTop=item.offset;
       }
     }
     peekCard.style.transform='translate3d('+(-103+progress*44)+'%,0,0) scale(' +(.91+.09*progress)+')';
+    if(peekMusic&&!tracking)followMusic();
   }
   function resetCard(){
     stopPeek();
