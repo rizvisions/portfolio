@@ -357,8 +357,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const positions=new Map();
   // Freeze a DOM twin only after the real launcher has settled. Never draw substitute icons.
   function makePane(lock){
-    const mode=new URLSearchParams(location.search).get('glass')||'liquid';
-    if(mode==='frost'||matchMedia('(prefers-reduced-transparency:reduce)').matches||
+    if(matchMedia('(prefers-reduced-transparency:reduce)').matches||
        !window.SVGFEDisplacementMapElement)return;
     const copy=stage.cloneNode(true);
     copy.removeAttribute('id');copy.className='glassScene';copy.inert=true;
@@ -371,8 +370,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const lens=document.createElement('div');
     lens.className='glassLens';lens.append(copy);
     film.append(lens);
-    const profiles={clear:[11,2.25,5],satin:[13,2.8,17],liquid:[12,2.75,11]};
-    const [pitch,bend,soft]=Object.hasOwn(profiles,mode)?profiles[mode]:profiles.liquid;
+    const pitch=13, bend=2.8, soft=17; // Satin
     function render(){
       const w=stage.clientWidth,h=stage.clientHeight;
       if(!w||!h)return;
@@ -404,7 +402,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       svg.setAttribute('width','0');svg.setAttribute('height','0');
       svg.innerHTML='<defs><filter id="reed" filterUnits="userSpaceOnUse" x="0" y="0" width="'+w+'" height="'+h+'" color-interpolation-filters="sRGB">'+
-        '<feGaussianBlur in="SourceGraphic" stdDeviation="'+(mode==='satin'?3.2:1.4)+' '+soft+'" edgeMode="duplicate" result="soft"/>'+
+        '<feGaussianBlur in="SourceGraphic" stdDeviation="3.2 '+soft+'" edgeMode="duplicate" result="soft"/>'+
         '<feImage width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+field+'" result="field"/>'+
         '<feDisplacementMap in="soft" in2="field" xChannelSelector="R" yChannelSelector="G" scale="32"/></filter></defs>';
       film.querySelector('svg')?.remove();film.prepend(svg);
@@ -430,7 +428,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(time.textContent!==digits)time.textContent=digits;
     time.style.fontSize='min('+(digits.length===5?28:33)+'cqw, 20dvh)';
   }
-  if(!sessionStorage.getItem('pocket-open')||new URLSearchParams(location.search).has('glass')){
+  if(!sessionStorage.getItem('pocket-open')){
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
     let y,dist=0,started,open=false,height,peak=0;

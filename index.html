@@ -24,7 +24,7 @@
       const color=({dark:'#0f1012',maroon:'#3d101c',forest:'#0e3023'})[wallpaper]||'#f6f6f5';
       html.style.setProperty('--boot',color);
       html.style.setProperty('--handle',color==='#f6f6f5'?'#18181a':'white');
-      html.dataset.boot=open&&!new URLSearchParams(location.search).has('glass')?'home':'lock';
+      html.dataset.boot=open?'home':'lock';
       document.querySelector('meta[name=theme-color]').content=color;
       setTimeout(()=>delete html.dataset.boot,8000);
     }
@@ -346,7 +346,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os261214f"></script>
+  <script src="phone.js?v=os261214s"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
