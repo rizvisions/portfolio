@@ -326,14 +326,13 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
   await expect(page.locator('#lock canvas,#lock img')).toHaveCount(0);
-  await expect(page.locator('#stage')).toHaveCSS('filter',/liveReeds/);
-  await expect(page.locator('#liveReeds feDisplacementMap')).toHaveAttribute('in','SourceGraphic');
+  await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
   await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
-  expect(await page.locator('#liveReeds feImage').evaluate(n=>Number(n.getAttribute('y')))).toBeLessThan(-40);
+  expect((await page.locator('#lock').boundingBox()).y).toBeLessThan(-40);
   expect(await page.locator('#lock').evaluate(n=>parseFloat(getComputedStyle(n).borderBottomLeftRadius))).toBeGreaterThan(20);
   await page.mouse.up();await expect(page.locator('#lock')).toBeVisible();
   await unlock(page);
@@ -416,4 +415,31 @@ test('Parker keeps the home screen open',async({page,context})=>{
   await expect(parker).toHaveURL('https://heyparker.ai/');
   await expect(page).toHaveURL(home);
   await parker.close();
+});
+
+test('lock keeps featured media still through rotation and cancelled pull',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.clock.install();
+  await page.goto('/');
+  const widget=page.locator('#feature');
+  await expect(widget).toHaveAttribute('aria-label',/^Open /);
+  const original=await widget.getAttribute('aria-label');
+  const still=async()=>expect(await widget.evaluate(n=>[...n.querySelectorAll('video')].every(v=>v.paused))).toBe(true);
+  await still();
+  await page.clock.fastForward(13000);
+  await expect(widget).toHaveAttribute('aria-label',original);
+  await still();
+  async function review(name){
+    if(info.project.name!=='compact-mac')return;
+    const shot=await page.screenshot({type:'jpeg',quality:72});
+    await info.attach(name,{body:shot,contentType:'image/jpeg'});
+    if(process.env.GITHUB_HEAD_REF==='codex/quiet-lock')for(const part of shot.toString('base64').match(/.{1,2048}/g))console.log('frame-'+name+':'+part);
+  }
+  await review('rest');
+  await page.mouse.move(195,810);await page.mouse.down();await page.mouse.move(195,694,{steps:5});
+  await review('pull');
+  await page.mouse.up();await page.clock.fastForward(600);
+  await expect(page.locator('#lock')).toBeVisible();
+  await still();
 });
