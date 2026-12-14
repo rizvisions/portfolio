@@ -152,7 +152,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     q('.p-date small').textContent=now.toLocaleString('en-US',{weekday:'short'}).toUpperCase();
     q('.p-date b').textContent=now.getDate();
   }
-  tick();setInterval(tick,15000);
+  const locked=()=>root.classList.contains('locked');
+  tick();setInterval(()=>{if(!locked())tick()},15000);
   const themes={grid:['Light','#f6f6f5'],dark:['Dark','#0f1012'],maroon:['Maroon','#3d101c'],forest:['Forest','#0e3023']};
   function tint(active){
     const color=getComputedStyle(active?pane:root).backgroundColor;
@@ -222,7 +223,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       shown=item;
       feature.setAttribute('aria-label','Open '+item.displayName);
       feature.replaceChildren(frame);
-      if(live)frame.play().catch(()=>{});
+      if(locked())return;
+      if(live&&!page)frame.play().catch(()=>{});
       feature.classList.toggle('clip',video);
       animate(frame,[{opacity:.3},{opacity:1}],380);
     }
@@ -244,7 +246,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       frame.src=item.src+'#t=0.1';
     }else{frame.alt='';frame.onload=ready;frame.src=item.poster||item.src;}
   }
-  setInterval(()=>{if(autoPicks()&&!document.hidden&&!page&&!reduced.matches&&picks.length>1&&!feature.matches(':active'))rotate()},12000);
+  setInterval(()=>{if(!locked()&&autoPicks()&&!document.hidden&&!page&&!reduced.matches&&picks.length>1&&!feature.matches(':active'))rotate()},12000);
   const clock=q('.p-clock');
   const face=document.createElement('span'),dateCard=document.createElement('span');
   face.className='timeFace';face.append(...clock.childNodes);
@@ -253,7 +255,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const fmt=options=>new Date().toLocaleString('en-US',{timeZone:'America/Chicago',...options});
     dateCard.innerHTML='<b>'+fmt({weekday:'long'})+'</b><strong>'+fmt({day:'numeric'})+'</strong>'+fmt({month:'long',year:'numeric'});
   }
-  dateLabel();setInterval(dateLabel,60000);
+  dateLabel();setInterval(()=>{if(!locked())dateLabel()},60000);
   function stack(button){
     let start,next,front,dir,suppress=false,owner;
     button.onpointerdown=e=>{
@@ -362,67 +364,20 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
     const time=lock.querySelector('time');
     if(time.textContent!==digits)time.textContent=digits;
-    time.style.fontSize=(digits.length===5?32:39)+'cqw';
+    time.style.fontSize='min('+(digits.length===5?28:33)+'cqw, 20dvh)';
   }
   if(!sessionStorage.getItem('pocket-open')){
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
     let y,dist=0,started,open=false,height,peak=0;
     const rim=lock.querySelector('.rim');
-    // This texture encodes horizontal offsets only. SourceGraphic is the live
-    // launcher, including the video layer, wallpaper, labels and current layout.
-    const optics=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    optics.setAttribute('width','0');optics.setAttribute('height','0');
-    optics.style.position='absolute';optics.setAttribute('aria-hidden','true');
-    optics.innerHTML='<defs><filter id="liveReeds" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'+
-      '<feFlood flood-color="#808080" result="neutral"/>'+
-      '<feImage preserveAspectRatio="none" x="0" y="0" width="100%" height="100%" result="lens"/>'+
-      '<feComposite in="lens" in2="neutral" operator="over" result="offsets"/>'+
-      '<feDisplacementMap in="SourceGraphic" in2="offsets" scale="24" xChannelSelector="R" yChannelSelector="G"/></filter></defs>';
-    const lens=optics.querySelector('feImage');
-    function resizeLens(){
-      const w=root.clientWidth,h=root.clientHeight;
-      if(!w||!h)return;
-      const map=document.createElement('canvas');
-      const width=map.width=w*3,rows=map.height=128;
-      const ctx=map.getContext('2d'),pixels=ctx.createImageData(width,rows);
-      const count=Math.round(w/22);
-      lock.style.setProperty('--pitch',100/count+'%');
-      for(let i=0;i<width;i++){
-        const t=2*((i+.5)*count/width%1)-1;
-        const shift=(.56*t+.39*t**5)*Math.min(1,i/36,(width-i)/36);
-        for(let j=0;j<rows;j++){
-          const k=4*(j*width+i),edge=Math.min(1,j/12,(rows-1-j)/12);
-          pixels.data[k]=128-125*shift;
-          pixels.data[k+1]=128;
-          pixels.data[k+3]=255*edge*edge*(3-2*edge);
-        }
-      }
-      ctx.putImageData(pixels,0,0);
-      lens.setAttributeNS('http://www.w3.org/1999/xlink','href',map.toDataURL());
-    }
-    const observer=new ResizeObserver(resizeLens);
-    const glass=!matchMedia('(prefers-reduced-transparency:reduce)').matches;
-    if(glass){
-      touch.append(optics);resizeLens();observer.observe(root);
-      stage.classList.add('throughGlass');
-    }
-    let follow=0;
-    function trackSheet(){
-      if(!glass)return;
-      const d=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
-      lens.setAttribute('y',String(-d));
-      if(lock.classList.contains('settling')&&Math.abs(d-dist)>.5&&d<root.clientHeight)
-        follow=requestAnimationFrame(trackSheet);
-    }
     function clearGlass(){
-      cancelAnimationFrame(follow);stage.classList.remove('throughGlass');touch.remove();
+      touch.remove();root.classList.remove('locked');home.inert=!!page;
+      tick();dateLabel();
+      if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
     function lift(d){
       dist=d;
-      cancelAnimationFrame(follow);
-      if(lock.classList.contains('settling'))follow=requestAnimationFrame(trackSheet);
-      else if(glass)lens.setAttribute('y',String(-d));
       lock.style.transform='translate3d(0,'+(-d)+'px,0)';
       lock.style.setProperty('--lift',d+'px');
       lock.style.setProperty('--curve',Math.min(54,d*.52)+'px');
@@ -440,8 +395,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(open)return;
       y=null;
       if(!ok){if(dist>0)lock.classList.add('settling');lift(0);return}
-      open=true;observer.disconnect();clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
-      root.classList.remove('locked');home.inert=false;touch.style.pointerEvents='none';
+      open=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
+      touch.style.pointerEvents='none';
       if(reduced.matches){clearGlass();return}
       const duration=Math.max(180,445*(1-dist/root.clientHeight));
       lock.style.setProperty('--duration',duration+'ms');
@@ -825,7 +780,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     clearTimeout(single);panX=panY=0;zoom=1;
     home.inert=!!page;fitMessages();
     const featured=feature.querySelector('video[loop]');
-    if(featured){if(page)featured.pause();else featured.play().catch(()=>{})}
+    if(featured){if(page||locked())featured.pause();else featured.play().catch(()=>{})}
     const start=currentFrame();
     resetCard();
     if(!page){
