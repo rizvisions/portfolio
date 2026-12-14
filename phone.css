@@ -446,7 +446,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #wall .p-sign{top:73%;width:43%;left:28.5%;opacity:.07}
 
 #unlockSurface{container-type:inline-size}
-#lock{background:color-mix(in srgb,var(--wall-base) 24%,transparent);box-shadow:none;-webkit-backdrop-filter:blur(8px) saturate(118%);backdrop-filter:blur(8px) saturate(118%)}
+#lock{background:color-mix(in srgb,var(--wall-base) 10%,transparent);box-shadow:none;-webkit-backdrop-filter:blur(.65px) saturate(108%);backdrop-filter:blur(.65px) saturate(108%)}
 @media(prefers-reduced-transparency:reduce){#lock{background:var(--wall-base);backdrop-filter:none;-webkit-backdrop-filter:none}}
 #lock time{font:540 32vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.065em;padding-right:.065em;margin-top:1dvh;opacity:.92}
 #lock .rim{inset:auto 0 0;height:56px;background-position:center calc(var(--lift,0px) + 56px);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);mask-image:linear-gradient(transparent,black);box-shadow:inset 0 -1px 1px #fffa,inset 0 -6px 9px #ffffff24,inset 0 -10px 15px #18283814}
@@ -502,14 +502,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents .resume{transform-origin:center;will-change:transform}
 
 
-#lock .reeded{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.82;
-  transform:translate3d(0,var(--lift,0px),0);filter:blur(1.4px)}
-#lock.settling .reeded{transition:transform var(--duration,370ms) cubic-bezier(.21,.7,.23,1)}
-#lock:has(.reeded)::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
-  background:linear-gradient(90deg,#0002,#fff5 4%,#fff1 10%,transparent 31%,#0001 80%,#0003 96%,#fff4) 0 0 / calc(100% / 19) 100%}
-#lock :is(time,span,.rim),#lock:after{z-index:2}
-#lock time,#lock span{position:relative;text-shadow:0 1px 12px var(--wall-base)}
-
+#stage.throughGlass{filter:url("#liveReeds")}
+#lock::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(90deg,#fff4,transparent 5%,transparent 82%,#0001 97%,#fff3) 0 0 / var(--pitch,22px) 100%;
+  -webkit-mask-image:linear-gradient(transparent,#000 10%,#000 90%,transparent);
+  mask-image:linear-gradient(transparent,#000 10%,#000 90%,transparent)}
+#lock span,#lock time{position:relative;color:white;text-shadow:0 1px 5px #0006,0 2px 18px #0004}
+#lock .rim{z-index:1}
+@media(prefers-reduced-transparency:reduce){#lock::before{display:none}#lock span,#lock time{color:inherit;text-shadow:none}}
 #os .pullPrevious{position:absolute;left:0;top:18%;width:70%;height:68%;pointer-events:none;will-change:transform}
 #os .pullPrevious:has(.snapshot){background:var(--window-content)}
 #os #musicHost.musicPreview.behindPane{z-index:1}
