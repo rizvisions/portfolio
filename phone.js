@@ -5,7 +5,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const root=document.querySelector('#os');
   root.classList.add('pocket');
   root.innerHTML=`<div id="stage"><div id="wall" aria-hidden="true"><img class="p-sign" alt="" src="assets/brand/rizvisions-wordmark-black.png"></div><main id="launcher"><div class="p-stack">
-    <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Chicago</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"><img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png"></button></div>
+    <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Chicago</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"></button></div>
     <div class="p-icons"></div></div>
     <nav class="p-dock" aria-label="Dock"></nav></main></div>
     <section id="pane" hidden><header><button id="p-back"></button><strong></strong></header><div class="window-body"></div><button id="grab" aria-label="Go to home screen"></button></section>`;
@@ -139,11 +139,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   home.addEventListener('pointerup',drop);home.addEventListener('pointercancel',drop);
   home.addEventListener('click',e=>{if(e.detail&&performance.now()<blockTap)e.stopImmediatePropagation()},true);
   // Decode the launcher as one layer; a slow icon cannot block navigation.
-  home.classList.add('preparing');
-  const artwork=[...home.querySelectorAll('img')];
+  const artwork=[...q('#stage').querySelectorAll('img')];
   artwork.forEach(img=>{img.fetchPriority='high'});
-  Promise.race([Promise.allSettled(artwork.map(img=>img.decode())),new Promise(done=>setTimeout(done,650))])
-    .then(()=>home.classList.remove('preparing'));
+  const decoded=Promise.allSettled(artwork.map(img=>img.decode()));
+  let posterDone,disposeGlass,frozen=false,queueAfterUnlock=false;
+  const posterReady=new Promise(done=>posterDone=done);
   function tick(){
     const now=new Date(), fmt=opts=>now.toLocaleString('en-US',{timeZone:'America/Chicago',...opts});
     q('.p-clock strong').textContent=fmt({hour:'numeric',minute:'2-digit',hour12:true});
@@ -355,12 +355,74 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
+  // Freeze a DOM twin only after the real launcher has settled. Never draw substitute icons.
+  function makePane(lock){
+    if(matchMedia('(prefers-reduced-transparency:reduce)').matches||
+       !window.SVGFEDisplacementMapElement)return;
+    const copy=stage.cloneNode(true);
+    copy.removeAttribute('id');copy.className='glassScene';copy.inert=true;
+    copy.setAttribute('aria-hidden','true');
+    copy.querySelectorAll('[id]').forEach(el=>{
+      el.classList.add('glass-'+el.id);el.removeAttribute('id');
+    });
+    const film=document.createElement('div');
+    film.className='glassFilm';
+    const lens=document.createElement('div');
+    lens.className='glassLens';lens.append(copy);
+    film.append(lens);
+    const pitch=13, bend=2.8, soft=17; // Satin
+    function render(){
+      const w=stage.clientWidth,h=stage.clientHeight;
+      if(!w||!h)return;
+      // Encode offsets and incident light at twice CSS resolution. The field
+      // varies slowly vertically so only 128 rows need to be sampled.
+      const map=document.createElement('canvas');map.width=w*2;map.height=128;
+      const ctx=map.getContext('2d'),pixels=ctx.createImageData(map.width,128);
+      const shine=ctx.createImageData(map.width,128);
+      const ribs=Math.round(w/pitch);
+      const phase=Array.from({length:map.width},(_,x)=>2*Math.PI*(x+.5)*ribs/map.width);
+      for(let y=0;y<128;y++){
+        const v=y/127,fade=Math.min(1,v*14,(1-v)*13);
+        const strength=fade*(1-.38*v);
+        phase.forEach((a,x)=>{
+          const i=(y*map.width+x)*4;
+          const light=Math.pow((1+Math.cos(a-.8))/2,6);
+          const dark=Math.pow((1+Math.cos(a+1))/2,3);
+          const dx=-bend*(Math.sin(a)-.18*Math.sin(2*a));
+          const dy=.65*Math.cos(a);
+          pixels.data.set([128+dx*strength*8,128+dy*strength*8,0,255],i);
+          const c=light>dark?255:0;
+          shine.data.set([c,c,c,Math.abs(58*light-30*dark)*strength],i);
+        });
+      }
+      ctx.putImageData(pixels,0,0);
+      const field=map.toDataURL();
+      ctx.putImageData(shine,0,0);
+      film.style.backgroundImage='url('+map.toDataURL()+')';
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('width','0');svg.setAttribute('height','0');
+      svg.innerHTML='<defs><filter id="reed" filterUnits="userSpaceOnUse" x="0" y="0" width="'+w+'" height="'+h+'" color-interpolation-filters="sRGB">'+
+        '<feGaussianBlur in="SourceGraphic" stdDeviation="3.2 '+soft+'" edgeMode="duplicate" result="soft"/>'+
+        '<feImage width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+field+'" result="field"/>'+
+        '<feDisplacementMap in="soft" in2="field" xChannelSelector="R" yChannelSelector="G" scale="32"/></filter></defs>';
+      film.querySelector('svg')?.remove();film.prepend(svg);
+    }
+    render();
+    lock.prepend(film);lock.classList.add('reeded');
+    let size=stage.clientWidth+":"+stage.clientHeight;
+    const resize=new ResizeObserver(()=>{
+      const next=stage.clientWidth+":"+stage.clientHeight;
+      if(next!==size){size=next;render()}
+    });
+    resize.observe(stage);
+    return ()=>resize.disconnect();
+  }
   const lock=document.createElement('button');
   lock.id='lock';lock.setAttribute('aria-label','Unlock');
-  lock.innerHTML='<span></span><time></time><i class="rim"></i>';
+  lock.innerHTML='<i class="veil"></i><span></span><time></time><i class="rim"></i>';
   function lockTime(){
     const now=new Date();
-    lock.querySelector('span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+    lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
     const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
     const time=lock.querySelector('time');
     if(time.textContent!==digits)time.textContent=digits;
@@ -372,11 +434,13 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     let y,dist=0,started,open=false,height,peak=0;
     const rim=lock.querySelector('.rim');
     function clearGlass(){
-      touch.remove();root.classList.remove('locked');home.inert=!!page;
+      disposeGlass?.();touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
+      if(queueAfterUnlock&&picks.length){slot=-1;rotate()}
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
     function lift(d){
+      d=Math.max(0,d);
       dist=d;
       lock.style.transform='translate3d(0,'+(-d)+'px,0)';
       lock.style.setProperty('--lift',d+'px');
@@ -385,6 +449,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     touch.onpointerdown=e=>{
       if(open||!e.isPrimary)return;
+      if(!lock.classList.contains('ready')&&!frozen)lock.classList.add('earlyDrag')
       const top=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
       lock.classList.remove('settling');lock.getAnimations().forEach(a=>a.cancel());
       height=root.clientHeight;peak=0;y=e.clientY+top;started=performance.now();lift(top);
@@ -394,8 +459,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     function finish(ok){
       if(open)return;
       y=null;
-      if(!ok){if(dist>0)lock.classList.add('settling');lift(0);return}
-      open=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
+      if(!ok){lock.classList.remove('earlyDrag');if(dist>0)lock.classList.add('settling');lift(0);return}
+      open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
       touch.style.pointerEvents='none';
       if(reduced.matches){clearGlass();return}
       const duration=Math.max(180,445*(1-dist/root.clientHeight));
@@ -1082,11 +1147,22 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(loading)return;loading=true;
     CONTENT.mediaError=false;CONTENT.mediaLoading=true;
     if(page==='photos')draw();
+    if(window.pocketSDK)await Promise.race([window.pocketSDK,new Promise(done=>setTimeout(done,7000))]);
     await discoverMediaLibrary();
     loading=false;
     picks=(CONTENT.desktopPhotos||[]).filter(m=>m.src);
     if(!picks.length)picks=photosForCollection('all').filter(m=>m.src);
-    if(picks.length)rotate();
+    if(locked()){
+      const item=picks[0];
+      queueAfterUnlock=true;
+      if(item){
+        // The widget opens the selected media even when no poster is available.
+        shown=item;
+        feature.setAttribute('aria-label','Open '+item.displayName);
+        preparePoster(item);
+      }
+      else posterDone();
+    }else if(picks.length)rotate();
     else feature.innerHTML='<img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png">';
     if(page==='photos'||page==='job'||projects[page])draw();
   }
@@ -1102,6 +1178,62 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       view.append(retry);
     }
   },true);
+  async function preparePoster(item){
+    let url=item.poster||(item.type!=='video'&&item.src);
+    if(!url){
+      // Read one paused video frame for media without a separate thumbnail.
+      const v=document.createElement('video');
+      v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';
+      try{
+        await new Promise((resolve,reject)=>{
+          const timer=setTimeout(reject,1200);
+          v.onseeked=()=>{clearTimeout(timer);resolve()};
+          v.onerror=()=>{clearTimeout(timer);reject()};
+          v.onloadedmetadata=()=>{v.currentTime=.1};
+          v.src=item.src;
+        });
+        if(frozen||!locked())return;
+        const c=document.createElement('canvas');c.width=c.height=480;
+        const side=Math.min(v.videoWidth,v.videoHeight);
+        c.getContext('2d').drawImage(v,(v.videoWidth-side)/2,(v.videoHeight-side)/2,side,side,0,0,480,480);
+        url=c.toDataURL('image/jpeg',.9);
+      }catch{posterDone();return}
+      finally{v.removeAttribute('src');v.load()}
+    }
+    const still=new Image();still.alt='';still.src=url;
+    try{
+      await still.decode();
+      try{localStorage.setItem('pocketStill',JSON.stringify({url,video:item.type==='video',at:Date.now()}))}catch{}
+      if(!locked()||frozen)return;
+      feature.replaceChildren(still);
+      feature.classList.toggle('clip',item.type==='video');
+      shown=item;
+
+    }catch{}finally{posterDone()}
+  }
+  async function reveal(){
+    document.querySelector('#firstPaint')?.remove();
+    delete document.documentElement.dataset.boot;
+    if(!locked())return;
+    let cache;
+    try{cache=JSON.parse(localStorage.getItem('pocketStill'))}catch{}
+    if(cache?.url&&Date.now()-cache.at<86400000&&(cache.url.startsWith(window.RIZVISIONS_SUPABASE?.url+'/')||cache.url.startsWith('data:image/jpeg;base64,'))){
+      const img=new Image();img.alt='';img.src=cache.url;
+      img.decode().then(()=>{
+        if(!locked()||frozen||feature.children.length)return;
+        feature.replaceChildren(img);feature.classList.toggle('clip',cache.video);
+        posterDone();
+      }).catch(()=>{});
+    }
+    const timeout=ms=>new Promise(done=>setTimeout(done,ms));
+    await Promise.all([decoded,Promise.race([posterReady,timeout(1800)])]);
+    if(!locked()||frozen)return;
+    frozen=true;
+    if(lock.classList.contains('earlyDrag')){lock.classList.add('ready');return}
+    try{disposeGlass=makePane(lock)}catch{lock.classList.remove('reeded')}
+    requestAnimationFrame(()=>requestAnimationFrame(()=>lock.classList.add('ready')));
+  }
+  reveal();
   loadMedia();
   if('serviceWorker' in navigator && (navigator.standalone||matchMedia('(display-mode: standalone)').matches)){
     navigator.serviceWorker.register('./phone-worker.js').catch(()=>{});
