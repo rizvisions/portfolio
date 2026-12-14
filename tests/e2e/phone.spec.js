@@ -518,3 +518,27 @@ test('Satin stays registered during drag and finishes through intermediate frame
   expect(samples.filter(y=>y>335&&y<840).length).toBeGreaterThan(1);
   expect(Math.max(...samples)).toBeGreaterThan(790);
 });
+
+test('lock resists taps while Satin keeps the Instagram color continuous at different toolbar heights',async({page})=>{
+  await installDeterministicMedia(page);
+  await page.setViewportSize({width:402,height:735});
+  await page.goto('/');
+  const film=page.locator('#lock.ready .glassFilm canvas');
+  await expect(film).toBeVisible();
+  for(const height of [735,788,677,740]){
+    await page.setViewportSize({width:402,height});
+    await expect(film).toHaveJSProperty('height',height);
+    const {center,range}=await film.evaluate(canvas=>{
+      const rect=document.querySelector('#launcher [data-go=instagram] img').getBoundingClientRect();
+      const ctx=canvas.getContext('2d');
+      const colors=ctx.getImageData(Math.round(rect.x+rect.width/2)-5,Math.round(rect.y+rect.height/2)-5,11,11).data;
+      let sum=0;
+      for(let i=0;i<colors.length;i+=4)sum+=colors[i]-colors[i+1];
+      const row=ctx.getImageData(100,Math.round(canvas.height*.73),180,1).data;
+      const red=Array.from(row).filter((_,i)=>i%4===0);
+      return {center:sum/121,range:Math.max(...red)-Math.min(...red)};
+    });
+    expect(center).toBeGreaterThan(100);
+    expect(range).toBeLessThan(10);
+  }
+});

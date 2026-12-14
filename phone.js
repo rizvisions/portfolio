@@ -355,8 +355,6 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
-  // Draw once at rest. The compressed vertical axis lets a small blur kernel
-  // produce Satin's long vertical streaks. No pixel reads on remote posters.
   function makePane(lock){
     if(matchMedia('(prefers-reduced-transparency:reduce)').matches)return;
     const film=document.createElement('div'),canvas=document.createElement('canvas');
@@ -366,11 +364,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     function render(){
       const box=stage.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height);
       if(!w||!h)return;
-      const source=document.createElement('canvas'),temp=document.createElement('canvas');
-      source.width=temp.width=Math.ceil(w/2);
-      source.height=temp.height=Math.ceil(h/10);
-      const ctx=source.getContext('2d');
-      ctx.scale(source.width/w,source.height/h);
+      const source=document.createElement('canvas');
+      source.width=w;source.height=h;
+      const ctx=source.getContext('2d',{willReadFrequently:true});
+      ctx.imageSmoothingQuality='high';
       const colors=getComputedStyle(root);
       ctx.fillStyle=colors.getPropertyValue('--wall-base');
       ctx.fillRect(0,0,w,h);
@@ -401,32 +398,64 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         const art=button.firstElementChild;
         tile(art,art.matches('.p-date')?'white':null,art.matches('img')?art:art.querySelector('img'),15);
       }
-      // Weighted separable blur also works on Safari without Canvas filter.
-      function blur(input,output,dx,dy){
-        const c=output.getContext('2d');
-        c.save();c.resetTransform();
-        let total=0;
-        [1,4,8,10,8,4,1].forEach((weight,i)=>{
-          total+=weight;
-          c.globalAlpha=weight/total;
-          c.drawImage(input,(i-3)*dx,(i-3)*dy);
-        });
-        c.restore();
+      // Three box passes approximate Satin's 3.2 x 17 CSS px Gaussian.
+      // Average every row before refraction so thin white strokes never
+      // turn into entire columns when Safari changes the viewport height.
+      const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+      const scratch=new Uint8ClampedArray(data.length);
+      function blur(src,dst,length,lines,step,stride,radius){
+        const count=2*radius+1;
+        for(let line=0;line<lines;line++){
+          for(let c=0;c<3;c++){
+            const start=line*stride+c;
+            let sum=src[start]*(radius+1);
+            for(let i=1;i<=radius;i++)sum+=src[start+Math.min(i,length-1)*step];
+            for(let i=0;i<length;i++){
+              dst[start+i*step]=sum/count;
+              sum+=src[start+Math.min(length-1,i+radius+1)*step]-src[start+Math.max(0,i-radius)*step];
+            }
+          }
+        }
       }
-      blur(source,temp,1,0);blur(temp,source,0,1);
+      for(let pass=0;pass<3;pass++){
+        blur(data,scratch,w,h,4,w*4,pass===0?2:3);
+        blur(scratch,data,h,w,w*4,4,pass===0?16:17);
+      }
+      // Bake the original Satin field, saturation and soft-light blend once.
+      // The compositor only moves the resulting bitmap during the gesture.
       canvas.width=w;canvas.height=h;
-      const out=canvas.getContext('2d'),ribs=Math.round(w/13);
-      for(let x=0;x<w;x++){
+      const out=canvas.getContext('2d'),frame=out.createImageData(w,h);
+      const dest=frame.data,ribs=Math.round(w/13);
+      const field=Array.from({length:w},(_,x)=>{
         const a=2*Math.PI*(x+.5)*ribs/w;
-        const offset=-2.8*(Math.sin(a)-.18*Math.sin(2*a));
-        const sx=Math.min(source.width-1,Math.max(0,(x+offset)*source.width/w));
-        out.drawImage(source,sx,0,1,source.height,x,0,1,h);
         const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
-        out.fillStyle=light>dark?'white':'black';
-        out.globalAlpha=Math.abs(.16*light-.075*dark);
-        out.fillRect(x,0,1,h);
-        out.globalAlpha=1;
+        return {dx:-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy:.65*Math.cos(a),
+          shine:(light>dark?1:-1)*Math.abs(58*light-30*dark)/255};
+      });
+      const rgb=new Float32Array(3);
+      for(let y=0;y<h;y++){
+        const v=(y+.5)/h,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
+        for(let x=0;x<w;x++){
+          const {dx,dy,shine}=field[x],i=4*(y*w+x);
+          const u=Math.max(0,Math.min(w-1,x+dx*strength));
+          const t=Math.max(0,Math.min(h-1,y+dy*strength));
+          const left=Math.floor(u),top=Math.floor(t),fx=u-left,fy=t-top;
+          const p=4*(top*w+left),q=p+(left<w-1?4:0),row=top<h-1?w*4:0;
+          for(let c=0;c<3;c++){
+            rgb[c]=((1-fy)*(data[p+c]*(1-fx)+data[q+c]*fx)+
+              fy*(data[p+row+c]*(1-fx)+data[q+row+c]*fx))/255;
+          }
+          const luma=.213*rgb[0]+.715*rgb[1]+.072*rgb[2];
+          for(let c=0;c<3;c++){
+            const base=Math.max(0,Math.min(1,luma+1.32*(rgb[c]-luma)));
+            const highlight=base<=.25?((16*base-12)*base+4)*base:Math.sqrt(base);
+            const delta=shine>0?highlight-base:base*(1-base);
+            dest[i+c]=255*(base+shine*strength*delta);
+          }
+          dest[i+3]=255;
+        }
       }
+      out.putImageData(frame,0,0);
     }
     render();
     lock.prepend(film);lock.classList.add('reeded');
@@ -1267,7 +1296,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       }catch{posterDone();return}
       finally{v.removeAttribute('src');v.load()}
     }
-    const still=new Image();still.alt='';still.src=url;
+    const still=new Image();still.crossOrigin='anonymous';still.alt='';still.src=url;
     try{
       await still.decode();
       try{localStorage.setItem('pocketStill',JSON.stringify({url,video:item.type==='video',at:Date.now()}))}catch{}
@@ -1285,7 +1314,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     let cache;
     try{cache=JSON.parse(localStorage.getItem('pocketStill'))}catch{}
     if(cache?.url&&Date.now()-cache.at<86400000&&(cache.url.startsWith(window.RIZVISIONS_SUPABASE?.url+'/')||cache.url.startsWith('data:image/jpeg;base64,'))){
-      const img=new Image();img.alt='';img.src=cache.url;
+      const img=new Image();img.crossOrigin='anonymous';img.alt='';img.src=cache.url;
       img.decode().then(()=>{
         if(!locked()||frozen||feature.children.length)return;
         feature.replaceChildren(img);feature.classList.toggle('clip',cache.video);
