@@ -8,10 +8,18 @@
     html[data-boot] {background:var(--boot)!important}
     html[data-boot] body {margin:0;background:transparent!important}
     html[data-boot] body>:not(#firstPaint){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
+    :root{--satin-start:repeating-linear-gradient(90deg,#1425411c 0px,#fff2 2px,transparent 6px,#12274712 11px,#1425411c 13px),
+      radial-gradient(ellipse 65% 40% at 30% 24%,#193867ef,transparent),
+      radial-gradient(ellipse 61% 40% at 79% 24%,#17192af2,transparent),
+      radial-gradient(ellipse 38% 28% at 66% 49%,#dc8baf45,transparent),
+      radial-gradient(ellipse 45% 24% at 35% 85%,#52bf9933,transparent)}
     #firstPaint{display:none}
+    #firstPaint:before,#lock .veil:before{content:"";position:absolute;inset:0;background:var(--satin-start);
+      -webkit-mask-image:linear-gradient(transparent,#000 7%,#000 91%,transparent);mask-image:linear-gradient(transparent,#000 7%,#000 91%,transparent)}
+    #firstPaint>*,#firstPaint:after{position:relative}
     html[data-boot="lock"] #firstPaint{display:flex;position:fixed;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
       flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
-      color:white;background:radial-gradient(ellipse 85% 45% at 50% 25%,#203851e0,transparent),var(--boot)}
+      color:white;background:var(--boot)}
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
@@ -62,7 +70,7 @@
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214g">
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214t">
 
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
   <div id="os" class="os" data-wallpaper="grid">
@@ -346,7 +354,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os261214s"></script>
+  <script src="phone.js?v=os261214t"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>

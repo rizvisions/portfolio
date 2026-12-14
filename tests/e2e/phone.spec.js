@@ -325,10 +325,11 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.goto('/');
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
-  await expect(page.locator('#lock canvas,#lock img')).toHaveCount(0);
+  await expect(page.locator('#lock .glassFilm canvas')).toBeVisible();
+  await expect(page.locator('#lock svg,#lock img')).toHaveCount(0);
   await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
-  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
+  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter','none');
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
@@ -442,4 +443,47 @@ test('lock keeps featured media still through rotation and cancelled pull',async
   await page.mouse.up();await page.clock.fastForward(600);
   await expect(page.locator('#lock')).toBeVisible();
   await still();
+});
+
+test('lock resists taps and glides from the release point with registered glass',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  let resume;
+  const gate=new Promise(resolve=>resume=resolve);
+  await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
+  await page.goto('/',{waitUntil:'commit'});
+  const boot=page.locator('#firstPaint');
+  await expect(boot).toBeVisible();
+  expect(await boot.evaluate(n=>getComputedStyle(n,'::before').backgroundImage)).toContain('repeating-linear-gradient');
+  resume();
+  const lock=page.locator('#lock.ready.reeded');
+  await expect(lock).toBeVisible();
+  await page.locator('#lock .veil').waitFor({state:'hidden'});
+  await info.attach('satin',{body:await page.screenshot(),contentType:'image/png'});
+  const pull=async distance=>{
+    await page.mouse.move(195,800);await page.mouse.down();
+    await page.mouse.move(195,800-distance,{steps:6});
+    await page.waitForTimeout(130);
+  };
+  await pull(220);
+  await page.mouse.up();
+  await expect.poll(async()=>Math.abs(Math.round((await lock.boundingBox()).y))).toBe(0);
+  await pull(330);
+  expect((await lock.boundingBox()).y).toBeCloseTo(-330,0);
+  const film=lock.locator('.glassFilm');
+  expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
+  // Sample the actual release animations deterministically, even on slow CI.
+  await page.evaluate(()=>window.addEventListener('pointerup',()=>{
+    for(const a of document.querySelector('#lock').getAnimations({subtree:true})){
+      a.pause();a.currentTime=a.effect.getTiming().duration*.25;
+    }
+  },{once:true}));
+  await page.mouse.up();
+  const y=(await lock.boundingBox()).y;
+  expect(y).toBeLessThan(-330);
+  expect(y).toBeGreaterThan(-844);
+  expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
+  await lock.evaluate(n=>n.getAnimations({subtree:true}).forEach(a=>a.play()));
+  await expect(page.locator('#unlockSurface')).toHaveCount(0);
+  await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
 });
