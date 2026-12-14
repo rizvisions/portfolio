@@ -372,13 +372,11 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents .musicScene :is(h1,p){margin:18px 0 0}
 
 #lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;width:100%;height:100%;color:inherit;border:0;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));background-color:var(--wall-base);background-image:linear-gradient(var(--grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--grid-line) 1px,transparent 1px);background-size:43px 43px,43px 43px,100% 100%;background-position:0 var(--lift,0px);border-radius:0 0 var(--curve,0px) var(--curve,0px);box-shadow:inset 0 -1px 1px #fff8,0 9px 19px #0002;overflow:hidden;touch-action:none;user-select:none;-webkit-touch-callout:none;will-change:transform}
-#lock.settling{transition:transform var(--duration,370ms) cubic-bezier(.21,.7,.23,1),background-position var(--duration,370ms) cubic-bezier(.21,.7,.23,1),border-radius .32s}
 #lock>span{font:590 20px system-ui;letter-spacing:-.04em}
 
 
 
 #lock .rim{position:absolute;inset:0;border-radius:inherit;opacity:0;box-shadow:inset 0 -1px 1px #ffffffe0,inset 0 -5px 9px #ffffff36,inset 0 -9px 16px #10234320;background:linear-gradient(var(--grid-line) 2px,transparent 2px),linear-gradient(90deg,var(--grid-line) 2px,transparent 2px),linear-gradient(130deg,#fff9,transparent 16% 80%,#fff8);background-size:47px 53px,47px 53px,cover;background-position:center var(--lift,0px);mask-image:linear-gradient(transparent calc(100% - 40px),black);pointer-events:none}
-#lock.settling .rim{transition:opacity .32s}
 #lock:after{content:'';position:relative;margin-top:auto;flex:none;width:35%;height:5px;border-radius:10px;background:currentColor}
 :is(#wall,.glass-wall) .p-sign{top:68%;width:54%;left:23%;opacity:.045}
 :is(#launcher,.glass-launcher) :is(.p-icons,.p-dock) button{touch-action:none;-webkit-touch-callout:none;user-select:none}
@@ -427,8 +425,6 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 
 
 
-#lock .rim{backdrop-filter:blur(2px) saturate(145%);-webkit-backdrop-filter:blur(2px) saturate(145%);box-shadow:inset 0 -1px 1px #ffffffe0,inset 0 -4px 6px #ffffff45,inset 0 -10px 14px #18283824}
-#lock.settling .rim{transition:opacity .32s,background-position var(--duration,370ms) cubic-bezier(.21,.7,.23,1)}
 :is(#launcher,.glass-launcher).sorting .picked{opacity:0}
 :is(#launcher,.glass-launcher).sorting .target{background:transparent;opacity:.52}
 #os .liftedIcon{position:absolute;display:block;pointer-events:none;z-index:20;margin:0;filter:drop-shadow(0 9px 12px #0004);will-change:transform}
@@ -517,10 +513,11 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 /* The pane travels up while the refracted scene stays in screen coordinates. */
 #lock.reeded{background:var(--wall-base);backdrop-filter:none;-webkit-backdrop-filter:none}
 .glassFilm,.glassLens,.glassScene{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-.glassFilm{background-size:100% 100%;background-color:var(--wall-base);transform:translate3d(0,var(--lift,0px),0);will-change:transform}
-.glassFilm:after{content:'';position:absolute;inset:0;background-image:inherit;background-size:100% 100%;mix-blend-mode:soft-light}
+.glassFilm{background-size:100% 100%;background-color:var(--wall-base);transform:translate3d(0,0,0);will-change:transform}
+.glassFilm:after{content:'';position:absolute;inset:0;background-image:inherit;background-size:100% 100%;opacity:.43}
 .glassFilm>svg{position:absolute}
-.glassLens{filter:url(#reed) saturate(132%)}
+.glassFilm:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(var(--wall-base),transparent 5%,transparent 95%,var(--wall-base))}
+.glassLens{contain:paint;will-change:transform;filter:url(#reed) saturate(132%)}
 /* A nested backdrop-filter can composite the dock outside the SVG filter
    on iOS. Paint its tint and icons into the same surface as the app grid. */
 #lock .glass-launcher{overflow:hidden}
@@ -533,11 +530,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .glassScene .timeFace{filter:blur(9px)}
 .glassScene .widgets{filter:blur(3px)}
 .glassScene .glass-wall:before{opacity:.25}
-#lock.settling .glassFilm{transition:transform var(--duration,370ms) cubic-bezier(.21,.7,.23,1)}
 #lock:before{z-index:1;background:linear-gradient(transparent,rgba(13,22,42,.35) 12%,rgba(13,22,42,.31) 24%,transparent 50%)}
 #lock>span,#lock>time,#lock:after,#lock .rim{z-index:3}
-#lock .veil{position:absolute;inset:0;z-index:2;background:radial-gradient(ellipse 85% 45% at 50% 25%,#203851e0,transparent),var(--wall-base);transition:opacity .28s ease-out}
-#lock.ready .veil,#lock.earlyDrag .veil{opacity:0}
-#lock .rim{height:30px;box-shadow:inset 0 -1px 1px #fffd,inset 0 -4px 8px #fff3,inset 0 -9px 13px #12244624}
+#lock .veil{position:absolute;inset:0;z-index:2;background:var(--wall-base);transition:opacity .28s ease-out}
+#lock.ready .veil{opacity:0}
+#lock .rim{height:30px;background:linear-gradient(transparent,#ffffff18 82%,#ffffff52);box-shadow:inset 0 -1px 1px #fffd,inset 0 -4px 8px #fff3,inset 0 -9px 13px #12244624}
 .glass-feature:empty,#feature:empty{background:linear-gradient(148deg,#1c2739,#59687c 48%,#1e2533)!important}
 @media(prefers-reduced-transparency:reduce){#lock .veil{display:none}}
+
+#lock:not(.ready){-webkit-backdrop-filter:none;backdrop-filter:none}
+#lock .rim{backdrop-filter:none;-webkit-backdrop-filter:none}
+#lock.ready .veil{visibility:hidden;transition:opacity .28s ease-out,visibility 0s .28s}

@@ -431,46 +431,89 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   if(!sessionStorage.getItem('pocket-open')){
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
-    let y,dist=0,started,open=false,height,peak=0;
     const rim=lock.querySelector('.rim');
+    let drag=null,dist=0,open=false,flight=null,film=null,frame=0;
+    const translate=d=>'translate3d(0,'+d+'px,0)';
     function clearGlass(){
       disposeGlass?.();touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
       if(queueAfterUnlock&&picks.length){slot=-1;rotate()}
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
-    function lift(d){
-      d=Math.max(0,d);
+    function paint(d){
+      frame=0;
       dist=d;
-      lock.style.transform='translate3d(0,'+(-d)+'px,0)';
-      lock.style.setProperty('--lift',d+'px');
-      lock.style.setProperty('--curve',Math.min(54,d*.52)+'px');
-      rim.style.opacity=Math.min(1,d/40);
+      lock.style.transform=translate(-d);
+      if(film)film.style.transform=translate(d);
+      if(d<90||!lock.style.borderRadius||lock.style.borderBottomLeftRadius!=='48px'){
+        const radius=Math.min(48,d*.55)+'px';
+        lock.style.borderRadius='0 0 '+radius+' '+radius;
+      }
+      rim.style.opacity=Math.min(1,d/42);
+    }
+    function settle(ok,speed=0){
+      cancelAnimationFrame(frame);
+      frame=0;
+      const height=touch.clientHeight;
+      if(drag)paint(drag.d);
+      drag=null;
+      if(ok){open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse()}
+      const target=ok?height:0;
+      const remaining=Math.abs(target-dist);
+      function complete(){
+        flight=null;
+        if(ok){clearGlass();touch.dispatchEvent(new Event('rest'))}
+        else{paint(0);touch.dispatchEvent(new Event('rest'))}
+      }
+      if(reduced.matches||remaining<1){complete();return}
+      // Equal and opposite compositor tracks keep the optical layer registered.
+      const velocity=Math.max(0,ok?speed:-speed);
+      const duration=Math.max(225,Math.min(460,255+remaining/height*265-velocity*55));
+      const slope=Math.min(.83,.30+velocity*duration/remaining*.24);
+      const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
+      const from=dist;
+      const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
+      if(film)tracks.push(film.animate([{transform:translate(from)},{transform:translate(target)}],opts));
+      if(!ok)tracks.push(rim.animate([{opacity:rim.style.opacity},{opacity:0}],opts));
+      flight=tracks;
+      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+        if(flight!==tracks)return;
+        complete();
+        tracks.forEach(a=>a.cancel());
+      },()=>{}); // A new touch can catch a returning pane mid-flight.
     }
     touch.onpointerdown=e=>{
-      if(open||!e.isPrimary)return;
-      if(!lock.classList.contains('ready')&&!frozen)lock.classList.add('earlyDrag')
-      const top=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
-      lock.classList.remove('settling');lock.getAnimations().forEach(a=>a.cancel());
-      height=root.clientHeight;peak=0;y=e.clientY+top;started=performance.now();lift(top);
+      if(open||drag||!e.isPrimary)return;
+      if(flight){
+        const current=touch.getBoundingClientRect().top-lock.getBoundingClientRect().top;
+        flight.forEach(a=>a.cancel());flight=null;paint(Math.max(0,current));
+      }
+      film=lock.querySelector('.glassFilm');
+      drag={id:e.pointerId,origin:e.clientY+dist,d:dist,h:touch.clientHeight,samples:[[e.timeStamp,dist]]};
       touch.setPointerCapture(e.pointerId);
     };
-    touch.onpointermove=e=>{if(e.isPrimary&&y!=null){lift(Math.max(0,y-e.clientY));peak=Math.max(peak,dist)}};
-    function finish(ok){
-      if(open)return;
-      y=null;
-      if(!ok){lock.classList.remove('earlyDrag');if(dist>0)lock.classList.add('settling');lift(0);return}
-      open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
-      touch.style.pointerEvents='none';
-      if(reduced.matches){clearGlass();return}
-      const duration=Math.max(180,445*(1-dist/root.clientHeight));
-      lock.style.setProperty('--duration',duration+'ms');
-      lock.classList.add('settling');lift(root.clientHeight+55);
-      setTimeout(clearGlass,duration+30);
+    function sample(e){
+      const d=Math.min(drag.h,Math.max(0,drag.origin-e.clientY));
+      drag.d=d;
+      drag.samples.push([e.timeStamp,d]);
+      while(drag.samples.length>1&&drag.samples[0][0]<e.timeStamp-95)drag.samples.shift();
     }
-    touch.onpointerup=e=>e.isPrimary&&finish(dist>height*.29||(peak>height*.34&&dist>height*.20)||(dist>height*.18&&dist/(performance.now()-started)>.54));
-    touch.onpointercancel=()=>finish(false);
-    lock.onclick=e=>{if(e.detail===0)finish(true)};
+    touch.onpointermove=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      if(!frame)frame=requestAnimationFrame(()=>paint(drag.d));
+    };
+    touch.onpointerup=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      const [t,start]=drag.samples[0],v=(drag.d-start)/Math.max(16,e.timeStamp-t);
+      const fraction=drag.d/drag.h;
+      // A deliberate flick can travel less. A pause discards old momentum.
+      settle(fraction>=.16&&fraction+Math.max(-.18,Math.min(.19,v*125/drag.h))>=.34,v);
+    };
+    touch.onpointercancel=touch.onlostpointercapture=e=>{if(e.pointerId===drag?.id)settle(false)};
+    lock.onclick=e=>{if(!open&&!drag&&!flight&&e.detail===0)settle(true)};
+    touch.waitForRest=()=>drag||flight?new Promise(done=>touch.addEventListener('rest',done,{once:true})):Promise.resolve();
   }
   function animate(el,frames,duration=320){
     if(!el||reduced.matches)return;
@@ -1226,10 +1269,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       }).catch(()=>{});
     }
     const timeout=ms=>new Promise(done=>setTimeout(done,ms));
-    await Promise.all([decoded,Promise.race([posterReady,timeout(1800)])]);
+    await Promise.all([decoded,Promise.race([posterReady,timeout(850)])]);
     if(!locked()||frozen)return;
     frozen=true;
-    if(lock.classList.contains('earlyDrag')){lock.classList.add('ready');return}
+    const surface=lock.parentElement;
+    await surface.waitForRest();
+    if(!lock.isConnected)return;
     try{disposeGlass=makePane(lock)}catch{lock.classList.remove('reeded')}
     requestAnimationFrame(()=>requestAnimationFrame(()=>lock.classList.add('ready')));
   }

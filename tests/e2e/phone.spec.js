@@ -325,14 +325,14 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.goto('/');
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
-  await expect(page.locator('#lock canvas,#lock img')).toHaveCount(0);
+  await expect(page.locator('#lock.ready .glassFilm')).toHaveCount(1);
   await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
-  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
+  await expect(page.locator('#lock .glass-launcher .p-dock')).toHaveCSS('backdrop-filter','none');
   await page.locator('#lock').click();
-  await expect(page.locator('#lock span')).not.toContainText(',');
+  await expect(page.locator('#lock > span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
-  expect((await page.locator('#lock').boundingBox()).y).toBeLessThan(-40);
+  await expect.poll(async()=> (await page.locator('#lock').boundingBox()).y).toBeLessThan(-40);
   expect(await page.locator('#lock').evaluate(n=>parseFloat(getComputedStyle(n).borderBottomLeftRadius))).toBeGreaterThan(20);
   await page.mouse.up();await expect(page.locator('#lock')).toBeVisible();
   await unlock(page);
@@ -442,4 +442,35 @@ test('lock keeps featured media still through rotation and cancelled pull',async
   await page.mouse.up();await page.clock.fastForward(600);
   await expect(page.locator('#lock')).toBeVisible();
   await still();
+});
+
+test('Satin stays registered during drag and finishes through intermediate frames',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const lock=page.locator('#lock.ready'), film=lock.locator('.glassFilm');
+  await expect(film).toBeVisible();
+  const start=(await film.boundingBox()).y;
+  await page.mouse.move(190,800);await page.mouse.down();
+  await page.mouse.move(190,565,{steps:7});
+  await expect.poll(async()=>Math.round((await lock.boundingBox()).y)).toBe(-235);
+  expect(Math.abs((await film.boundingBox()).y-start)).toBeLessThan(1);
+  await page.waitForTimeout(140);await page.mouse.up();
+  await expect.poll(async()=>Math.abs((await lock.boundingBox()).y)).toBeLessThan(.2);
+  await page.mouse.move(190,800);await page.mouse.down();
+  await page.mouse.move(190,475,{steps:5});
+  await page.evaluate(()=>{
+    const el=document.querySelector('#lock');
+    window.releaseSamples=[];
+    requestAnimationFrame(function sample(){
+      if(!el.isConnected)return;
+      window.releaseSamples.push(-el.getBoundingClientRect().top);
+      requestAnimationFrame(sample);
+    });
+  });
+  await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);
+  const samples=await page.evaluate(()=>window.releaseSamples);
+  expect(samples.filter(y=>y>335&&y<840).length).toBeGreaterThan(1);
+  expect(Math.max(...samples)).toBeGreaterThan(790);
 });
