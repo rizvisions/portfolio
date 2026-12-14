@@ -3926,3 +3926,10 @@ button.conversation.active { background: #087dff; color: #fff; }
 #windows .mac-window.inactive:not(.survey) .window-title{opacity:.63}
 #controlCenterPanel{max-height:calc(100dvh - 70px);overflow:auto}
 @media(prefers-reduced-motion:reduce){#windows .mac-window,#dock .dock-item{animation:none!important;transition:none!important}}
+
+.control-center-panel{max-height:calc(100dvh - 58px);overflow:auto}
+.cc-focus-row+.cc-focus-row{margin-top:10px}
+.cc-focus-row strong{font-size:13px}
+.cc-focus-row small{font-size:11px}
+.cc-focus-row kbd{font:550 11px system-ui;text-align:center;padding:4px;background:var(--surface-2);border-radius:6px}
+.cc-focus-row:hover{background:var(--hover-surface)}

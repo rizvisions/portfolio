@@ -284,6 +284,9 @@ test('tile, inspect live windows and switch workspaces without closing apps',asy
 });
 test('control center and desktop icon context actions',async({page})=>{
   await page.locator('#controlCenterButton').click();
+  const overview=page.locator('.cc-focus-row[data-action=overview]');
+  await expect(overview).toContainText('Window overview');
+  expect(await overview.locator('strong').evaluate(n=>n.getBoundingClientRect().width)).toBeGreaterThan(120);
   await page.locator('#screenLight').press('ArrowLeft');
   expect(await page.locator('#os').evaluate(n=>Number(n.style.getPropertyValue('--dim')))).toBeGreaterThan(0);
   await page.keyboard.press('Escape');

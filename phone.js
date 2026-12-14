@@ -186,6 +186,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const pulse=()=>{if(!reduced.matches)navigator.vibrate?.(9)};
   function external(url){
     const dest=new URL(url,location.href);
+    if(dest.hostname==='heyparker.ai'&&dest.protocol==='https:')return window.open(dest.href,'_blank','noopener,noreferrer');
     if(dest.protocol==='https:')location.assign(dest.href);
   }
   const title=t=>'<h1>'+esc(t)+'</h1>';
@@ -394,13 +395,6 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       lock.style.setProperty('--duration',duration+'ms');
       lock.classList.add('settling');lift(root.clientHeight+55);
       setTimeout(()=>touch.remove(),duration+30);
-      home.querySelectorAll('.widgets button,.p-icons button,.p-dock').forEach((tile,i)=>{
-        const r=tile.getBoundingClientRect();
-        const dx=(r.left+r.width/2-innerWidth/2)*.56,dy=(r.top+r.height/2-innerHeight/2)*.46;
-        tile.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0) scale(1.48)',opacity:0},
-          {opacity:1,offset:.38},{transform:'scale(.982)',offset:.82},{transform:'none'}],
-          {delay:duration*.24+Math.floor(i/2)*21,duration:480,fill:'backwards',easing:'cubic-bezier(.19,.72,.28,1)'});
-      });
     }
     touch.onpointerup=e=>e.isPrimary&&finish(dist>height*.29||(peak>height*.34&&dist>height*.20)||(dist>height*.18&&dist/(performance.now()-started)>.54));
     touch.onpointercancel=()=>finish(false);
@@ -426,7 +420,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     history.go(-depth);
   }
   const recents=new Map();
-  let app='',speed=0,hold,showAfter=false;
+  let app='',speed=0,showAfter=false;
   // Save pixels while the source is still attached. Never start another decoder in Recents.
   function mediaStill(source,item){
     const box=document.createElement('span');
@@ -545,6 +539,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         const live=body.querySelector('.chat-body,.notes-scroll,.conversation-scroll,.notes-note-list');
         if(live)live.scrollTop=item.innerOffset;
         resetCard();
+        if(origin?.matches('.p-icons button,.p-dock button')){masked=origin;masked.classList.add('inFlight')}
         const frames=[{transform:'translateX('+(r.left+r.width/2-root.getBoundingClientRect().left-root.clientWidth/2)+'px) scale(.7)',borderRadius:'48px'},full];
         animate(pane,frames,310);if(id==='spotify')animate(player,frames,310);
       };
@@ -565,6 +560,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
           card.remove();
           if(!target){hideTray();return}
           tray.scrollLeft+=target.getBoundingClientRect().left+target.offsetWidth/2-tray.getBoundingClientRect().left-tray.clientWidth/2;
+          stackCards();
           const shifts=neighbors.map((n,i)=>{
             const dx=before[i]-n.getBoundingClientRect().left;
             return dx&&animate(n,[{transform:'translateX('+dx+'px)'},{transform:'none'}],310);
@@ -624,6 +620,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       };
     }
     tray.scrollLeft=0;
+    stackCards();
     if(start?.transform&&!reduced.matches){
       const first=tray.firstElementChild;
       const matrix=new DOMMatrix(start.transform==='none'?undefined:start.transform);
@@ -634,16 +631,64 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }else animate(tray,[{opacity:0},{opacity:1}],210);
     if(musicCard)followMusic();
   }
+  function stackCards(){
+    if(tray.hidden)return;
+    const cards=[...tray.children],stride=cards[1]?.offsetLeft-cards[0]?.offsetLeft;
+    const center=stride?tray.scrollLeft/stride:0;
+    cards.forEach((card,i)=>{
+      const d=Math.abs(center-i);
+      card.style.zIndex=String(100-Math.round(d*10));
+      card.firstChild.style.transform=reduced.matches?'none':'scale('+(1-.085*Math.min(2,d))+')';
+    });
+  }
+  tray.onscroll=stackCards;
   tray.onclick=e=>{if(e.target===tray)hideTray()};
-  function iconFrame(){
-    const box=root.getBoundingClientRect();
-    const target=origin?.querySelector('img,.p-date,.p-tiktok')||origin;
-    const r=target?.getBoundingClientRect();
-    if(!r||r.right<box.left||r.left>box.right)return {transform:'scale(.85)',opacity:0};
-    const s=Math.max(.08,r.width/box.width);
-    const inset=Math.max(0,(box.height-r.height/s)/2);
-    const x=r.left+r.width/2-box.left-box.width/2,y=r.top+r.height/2-box.top-box.height/2;
-    return {transform:'translate3d('+x+'px,'+y+'px,0) scale('+s+')',clipPath:'inset('+inset+'px 0 round 88px)',borderRadius:'88px',opacity:0};
+  let masked,flightFace;
+  function clearArtwork(){
+    flightFace?.remove();flightFace=null;
+    masked?.classList.remove('inFlight');masked=null;
+  }
+  function handoff(opening,start,timing){
+    const box=root.getBoundingClientRect(),W=box.width,H=box.height;
+    const tile=origin?.matches('.p-icons button,.p-dock button')?origin:null;
+    const node=tile?.firstElementChild||origin;
+    const r=node?.getBoundingClientRect();
+    if(!r||!r.width||r.right<=box.left||r.left>=box.right){
+      const small={transform:'scale(.8)',opacity:0};
+      return opening?[small,full]:[start,small];
+    }
+    const x=r.left+r.width/2-box.left-W/2,y=r.top+r.height/2-box.top-H/2;
+    // Desktop PNGs have a transparent border. Keep the flightFace at its
+    // original size and match the moving window to the painted square.
+    const size=r.width*(tile&&node.tagName==='IMG'?.82:1);
+    const m=new DOMMatrix(!opening&&start.transform!=='none'?start.transform:undefined);
+    const radius=opening?0:parseFloat(start.borderRadius)||0;
+    const crop=opening?0:parseFloat(start.clipPath.slice(6))||0;
+    const frames=[],faces=[];
+    if(tile){
+      masked=tile;tile.classList.add('inFlight');
+      flightFace=node.cloneNode(true);flightFace.classList.add('flightArt');
+      flightFace.setAttribute('aria-hidden','true');
+      Object.assign(flightFace.style,{width:r.width+'px',height:r.height+'px'});
+      root.append(flightFace);
+    }
+    for(let i=0;i<=24;i++){
+      const t=i/24,u=opening?t:1-t;
+      const w=size+(W*m.a-size)*u,s=w/W;
+      const inset=crop*u+(H-W)*.5*Math.pow(1-u,5);
+      const round=radius*u+W*.225*(1-u);
+      const dx=x+(m.m41-x)*u;
+      const dy=y+(m.m42-y)*u-Math.min(40,H*.045)*4*u*(1-u);
+      const pos='translate3d('+dx+'px,'+dy+'px,0)';
+      const tilt=opening?0:Math.atan2(m.m23,m.m22)*u;
+      const mix=tile?Math.min(1,Math.max(0,(u-.045)/.35)):1;
+      frames.push({transform:pos+' perspective(1250px) rotateX('+tilt+'rad) scale('+s+')',
+        clipPath:'inset('+inset+'px 0 round '+round+'px)',borderRadius:round+'px',
+        opacity:tile?Math.min(1,mix*3):Math.min(1,u*5)});
+      faces.push({transform:pos+' scale('+(w/size)+','+((H-inset*2)*s/size)+')',opacity:1-mix});
+    }
+    if(flightFace)flightFace.animate(faces,{...timing,fill:'both'});
+    return frames;
   }
   const full={transform:'translate3d(0,0,0) scale(1)',clipPath:'inset(0px 0 round 0px)',borderRadius:'0px',opacity:1};
   function currentFrame(){
@@ -660,21 +705,14 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const backdrop={filter:getComputedStyle(stage).filter,transform:getComputedStyle(stage).transform};
     stage.getAnimations().forEach(a=>a.cancel());
     depthEffect(0);
-    const icon=iconFrame();
-    const duration=opening?375:410-Math.min(115,speed*55);speed=0;
+    clearArtwork();
+    const duration=opening?365:398-Math.min(88,speed*39);speed=0;
     const sharp={filter:'blur(0px)',transform:'scale(1)'};
     const soft={filter:'blur(8px)',transform:'scale(1.045)'};
-    const timing={duration,easing:opening?'cubic-bezier(.19,.78,.23,1)':'cubic-bezier(.25,.48,.25,1)'};
+    const timing={duration,easing:opening?'cubic-bezier(.24,.65,.24,1)':'cubic-bezier(.26,.58,.32,1)'};
+
+    const frames=opening&&start?[start,full]:handoff(opening,start,timing);
     stage.animate(opening?[start?backdrop:sharp,soft]:[backdrop,sharp],{...timing,fill:opening?'forwards':'none'});
-    const crop=Math.max(0,(root.clientHeight-root.clientWidth)*.5);
-    // Interpolate scale continuously while the visible rectangle rounds into the icon.
-    const path=[.12,.32,.56,.78,.92].map(t=>{
-      const u=opening?1-t:t;
-      const radius=Math.round(74*Math.sqrt(u));
-      return {offset:t,opacity:Math.min(1,(1-u)*7),borderRadius:radius+'px',
-        clipPath:'inset('+(crop*u*u)+'px 0 round '+radius+'px)'};
-    });
-    const frames=opening?(start?[start,full]:[icon,...path,full]):[start,...path,icon];
     if(player.classList.contains('playingView')){
       player.style.transform=player.style.borderRadius='';
       player.animate(frames,{...timing,fill:opening?'none':'forwards'});
@@ -682,7 +720,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     return pane.animate(frames,{...timing,fill:opening?'none':'forwards'});
   }
   function resetCard(){
-    clearTimeout(hold);root.classList.remove('readyTray');
+    root.classList.remove('readyTray');
     player.getAnimations().forEach(a=>a.cancel());
     pane.getAnimations().forEach(a=>a.cancel());
     pane.style.transform=pane.style.borderRadius=pane.style.clipPath=pane.style.opacity='';
@@ -696,10 +734,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(!page){
       tint(false);
       pane.inert=true;
-      const end=()=>{if(!page){player.inert=true;player.getAnimations().forEach(a=>a.cancel());player.classList.remove('playingView');player.style.transform=player.style.borderRadius='';pane.hidden=true;body.replaceChildren();pane.getAnimations().forEach(a=>a.cancel())}};
+      const end=()=>{if(!page){clearArtwork();player.inert=true;player.getAnimations().forEach(a=>a.cancel());player.classList.remove('playingView');player.style.transform=player.style.borderRadius='';pane.hidden=true;body.replaceChildren();pane.getAnimations().forEach(a=>a.cancel())}};
       body.querySelectorAll('video').forEach(v=>v.pause());
       if(showAfter){
-        showAfter=false;depthEffect(0);end();showTray(start);return;
+        showAfter=false;stage.getAnimations().forEach(a=>a.cancel());depthEffect(0);end();showTray(start);return;
       }
       returningCard=app;const anim=fly(false,start);
       if(anim)anim.onfinish=end;else end();
@@ -870,10 +908,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(leaving||drag?.mode==='home')return;
     if(mode==='media'&&e.target.tagName!=='VIDEO')pane.setPointerCapture(e.pointerId);
     if(mode==='home'){
-      ignoreTap=false;clearTimeout(hold);
+      ignoreTap=false;
       e.target.setPointerCapture(e.pointerId);
       if(pane.getAnimations().length&&!reduced.matches){
-        catchFrame=currentFrame();
+        catchFrame=currentFrame();flightFace?.remove();flightFace=null;
         for(const el of page==='spotify'?[pane,player]:[pane]){
           el.getAnimations().forEach(a=>a.cancel());Object.assign(el.style,catchFrame);
         }
@@ -898,27 +936,17 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       d.speed=d.speed==null?instant:d.speed*.38+instant*.62;
       d.lastTime=now;d.lastY=e.clientY;
       const p=1-Math.exp(-lift/202);
-      const threshold=Math.min(104,pane.clientHeight*.12);
-      // A deliberate pause, not elapsed time since crossing the threshold.
-      if(lift<threshold||Math.abs(lift-(d.anchor??0))>10){
-        clearTimeout(hold);d.waiting=d.held=false;root.classList.remove('readyTray');
-        d.anchor=lift;
-      }
-      if(lift>=threshold&&!d.waiting){
-        d.waiting=true;
-        hold=setTimeout(()=>{
-          if(drag!==d)return;
-          d.held=true;pulse();root.classList.add('readyTray');
-        },175);
-      }
-      depthEffect(Math.max(0,1-lift/(pane.clientHeight*.36)));
+      const h=pane.clientHeight;
+      d.peek=lift>h*.075&&lift<h*.195;
+      root.classList.toggle('readyTray',d.peek);
+      depthEffect(Math.min(1,Math.max(.18,1-(lift/h-.16)*2.6)));
       if(!reduced.matches){
         const a=d.catchFrame;
         const blend=a?Math.max(0,1-Math.abs(y)/135):0;
         const matrix=a?new DOMMatrix(a.transform==='none'?undefined:a.transform):new DOMMatrix();
         const scale=(1-.47*p)*(1+(matrix.a-1)*blend);
-        const tx=x*.24+matrix.m41*blend,ty=-Math.min(92,lift*.29)+matrix.m42*blend;
-        pane.style.transform='translate3d('+tx+'px,'+ty+'px,0) scale('+scale+')';
+        const tx=x*.58+matrix.m41*blend,ty=-Math.min(140,lift*.46)+matrix.m42*blend;
+        pane.style.transform='translate3d('+tx+'px,'+ty+'px,0) perspective(1250px) rotateX('+(-5*p)+'deg) scale('+scale+')';
         pane.style.borderRadius=Math.max((parseFloat(a?.borderRadius)||0)*blend,Math.min(60,Math.sqrt(lift)*6))+'px';
         if(a){
           const inset=parseFloat(a.clipPath.slice(6))||0;
@@ -946,9 +974,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(!d.axis&&!d.catchFrame){depthEffect(0);return}
       const velocity=performance.now()-d.lastTime<90?d.speed:0;
       const commit=e.type==='pointerup'&&velocity>-.4&&(-y>Math.min(64,pane.clientHeight*.085)||(-y>22&&velocity>.52));
-      clearTimeout(hold);
       root.classList.remove('readyTray');
-      if(d.held&&velocity<.65&&velocity>-.55&&e.type==='pointerup'){showAfter=true;return closeApp()}
+      if(commit&&d.peek&&velocity<1.55){showAfter=true;return closeApp()}
       if(commit){pulse();speed=Math.max(0,velocity);return closeApp()}
       depthEffect(0);
       const frame=currentFrame();

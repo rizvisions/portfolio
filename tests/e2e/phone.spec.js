@@ -169,6 +169,7 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await swipe(grab,145,true);
   await expect(page.locator('#recents article')).toHaveCount(2);
+  expect(await page.locator('#recents article').evaluateAll(([a,b])=>a.offsetLeft+a.offsetWidth>b.offsetLeft)).toBe(true);
   await expect(page.locator('#recents')).not.toContainText('draft stays here');
   await swipe(page.getByRole('button',{name:'Resume Settings'}),130);
   await expect(page.locator('#recents article')).toHaveCount(1);
@@ -309,6 +310,8 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.goto('/');
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
+  await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
+  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
   await page.locator('#lock').click();
   await expect(page.locator('#lock span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
@@ -335,6 +338,7 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   const widths=await page.locator('#pane').evaluate(el=>{
     const motion=el.getAnimations().find(a=>a.effect.getTiming().fill==='forwards');
     motion.pause();
+    if(!document.querySelector('.flightArt')||getComputedStyle(document.querySelector('#launcher .inFlight>:first-child')).visibility!=='hidden')throw Error('Missing icon handoff');
     const result=[0,.15,.3,.5,.65,.8,.95].map(t=>{
       motion.currentTime=t*motion.effect.getTiming().duration;
       return el.getBoundingClientRect().width;
@@ -380,4 +384,16 @@ test('a live app opening can be caught without snapping to full screen',async({p
   await page.mouse.down();
   expect((await page.locator('#pane').boundingBox()).width).toBeCloseTo(before,0);
   await page.mouse.up();
+});
+
+test('Parker keeps the home screen open',async({page,context})=>{
+  await page.setViewportSize({width:390,height:844});
+  await context.route('https://heyparker.ai/**',r=>r.fulfill({body:'Parker'}));
+  await page.goto('/');await unlock(page);
+  const home=page.url(),popup=context.waitForEvent('page');
+  await page.locator('.p-icons [data-go=parker]').click();
+  const parker=await popup;
+  await expect(parker).toHaveURL('https://heyparker.ai/');
+  await expect(page).toHaveURL(home);
+  await parker.close();
 });
