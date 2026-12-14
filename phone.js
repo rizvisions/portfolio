@@ -496,15 +496,31 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   const switchKey=document.createElement('button');
   switchKey.id='switchKey';switchKey.hidden=true;switchKey.textContent='Recent apps';home.querySelector('.p-dock').before(switchKey);
   switchKey.onclick=()=>showTray();
-  let resuming=false,musicCard,tracking=0,busy=false;
+  let maskedScene,resuming=false,musicCard,tracking=0,busy=false;
   function followMusic(){
     if(!musicCard||tray.hidden)return;
     const r=musicCard.getBoundingClientRect(),box=root.getBoundingClientRect();
+    // The iframe must stay mounted below the scroll surface. Cut its rounded
+    // silhouette out of the preceding card, including during vertical dismissal.
+    const left=musicCard.closest('article').previousElementSibling?.querySelector('.scene');
+    if(left!==maskedScene){
+      if(maskedScene)maskedScene.style.clipPath='';
+      maskedScene=left;
+    }
+    if(left){
+      const a=left.getBoundingClientRect(),s=a.width/left.offsetWidth;
+      const x=(r.left-a.left)/s,y=(r.top-a.top)/s,w=r.width/s,h=r.height/s;
+      const k=Math.min(32,w/2,h/2);
+      left.style.clipPath='path(evenodd, "M-100 -100H1500V2500H-100Z M'+(x+k)+' '+y+
+        'h'+(w-2*k)+'q'+k+' 0 '+k+' '+k+'v'+(h-2*k)+'q0 '+k+' '+(-k)+' '+k+
+        'h'+(2*k-w)+'q'+(-k)+' 0 '+(-k)+' '+(-k)+'v'+(2*k-h)+'q0 '+(-k)+' '+k+' '+(-k)+'Z")';
+    }
+    player.style.borderRadius=32*box.width/r.width+'px';
     player.style.transform='translate3d('+(r.left-box.left)+'px,'+(r.top-box.top)+'px,0) scale('+(r.width/box.width)+','+(r.height/box.height)+')';
     tracking=requestAnimationFrame(followMusic);
   }
   function parkMusic(){
-    cancelAnimationFrame(tracking);musicCard=null;
+    cancelAnimationFrame(tracking);musicCard=null;maskedScene=null;player.style.borderRadius='';
     player.classList.remove('musicPreview');player.style.transform='';
     player.setAttribute('aria-hidden','true');
   }
@@ -637,8 +653,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const center=stride?tray.scrollLeft/stride:0;
     cards.forEach((card,i)=>{
       const d=Math.abs(center-i);
-      card.style.zIndex=String(100-Math.round(d*10));
-      card.firstChild.style.transform=reduced.matches?'none':'scale('+(1-.085*Math.min(2,d))+')';
+      card.style.zIndex=String(i+1);
+      card.firstChild.style.transform=reduced.matches?'none':'scale('+(1-.045*Math.min(2,d))+')';
     });
   }
   tray.onscroll=stackCards;

@@ -294,3 +294,12 @@ test('control center and desktop icon context actions',async({page})=>{
   await page.locator('#iconActions [data-action=open-icon]').click();
   await expect(page.locator('[data-app-window=notes]')).toBeVisible();
 });
+
+test('desktop recovers when the versioned stylesheet fails',async({page})=>{
+  let failed=false;
+  await page.route('**/styles.css?*',route=>{failed=true;return route.abort()});
+  await page.reload();
+  expect(failed).toBe(true);
+  await expect(page.locator('.menu-bar')).toHaveCSS('display','flex');
+  await expect(page.locator('.brand-menu img')).toHaveCSS('width','24px');
+});

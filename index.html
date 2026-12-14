@@ -18,8 +18,15 @@
   <title>Rizvisions</title>
   <meta name="description" content="The internet home of Riz Zaheer — work, photography, projects, notes, and whatever else." />
   <link rel="icon" href="assets/icons/macos/rizvisions.png" />
-  <link rel="stylesheet" href="styles.css?v=os261214a" />
-  <link rel="stylesheet" href="phone.css?v=os261214a">
+  <script>
+    // Retry once without the versioned cache key on network or CSS load failure.
+    function retryStyle(link){
+      link.onerror=null;
+      link.href=link.href.split('?')[0];
+    }
+  </script>
+  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214b" />
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214b">
 </head>
 <body class="focus-pending">
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
@@ -27,7 +34,7 @@
     <header class="menu-bar" aria-label="Menu bar">
       <div class="menu-left">
         <button class="brand-menu menu-trigger" data-menu="riz-menu" aria-label="Rizvisions menu">
-          <img src="assets/icons/macos/rizvisions.png" alt="" draggable="false" />
+          <img width="24" height="24" src="assets/icons/macos/rizvisions.png" alt="" draggable="false" />
         </button>
         <span class="active-app-name" id="activeAppName">Rizvisions</span>
         <button class="menu-trigger" data-menu="file-menu">File</button>
@@ -294,7 +301,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os261214a"></script>
-  <script src="app.js?v=os261214a"></script>
+  <script src="phone.js?v=os261214b"></script>
+  <script src="app.js?v=os261214b"></script>
 </body>
 </html>

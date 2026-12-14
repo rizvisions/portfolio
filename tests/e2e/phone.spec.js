@@ -223,7 +223,7 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await page.locator('#grab').click();
   await page.locator('#switchKey').click();
   await expect(page.locator('#recents article')).toHaveCount(3);
-  await expect(page.locator('#stage')).toHaveCSS('filter','blur(12px)');
+  await expect(page.locator('#stage')).toHaveCSS('filter','blur(7px)');
 });
 
 test('Spotify stays mounted until card dismissal, which travels through intermediate frames',async({page})=>{
@@ -285,6 +285,11 @@ test('Recents renders app content, including posterless media and Spotify',async
     await expect(preview).toBeVisible();
     if(id!=='spotify')await expect(preview).toHaveText(/\S/);
     await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
+    if(id==='settings'){
+      const cards=page.locator('#recents article');
+      expect(await cards.evaluateAll(ns=>ns.every((n,i)=>!i||+n.style.zIndex>+ns[i-1].style.zIndex))).toBe(true);
+      await expect(cards.first().locator('.scene')).toHaveCSS('clip-path',/path/);
+    }
     if(id==='spotify')await expect(page.locator('#musicHost.musicPreview iframe')).toBeVisible();
     if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
     await page.keyboard.press('Escape');
