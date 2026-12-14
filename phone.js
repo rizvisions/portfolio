@@ -1155,7 +1155,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(locked()){
       const item=picks[0];
       queueAfterUnlock=true;
-      if(item)preparePoster(item);
+      if(item){
+        // The widget opens the selected media even when no poster is available.
+        shown=item;
+        feature.setAttribute('aria-label','Open '+item.displayName);
+        preparePoster(item);
+      }
       else posterDone();
     }else if(picks.length)rotate();
     else feature.innerHTML='<img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png">';
