@@ -4,6 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f2f2f2" />
+  <style>
+    html[data-boot] {background:var(--boot)!important}
+    html[data-boot] body {margin:0;background:transparent!important}
+    html[data-boot] body>:not(#firstPaint){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
+    #firstPaint{display:none}
+    html[data-boot="lock"] #firstPaint{display:flex;position:fixed;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
+      flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
+      color:white;background:radial-gradient(ellipse 85% 45% at 50% 25%,#203851e0,transparent),var(--boot)}
+    #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
+    #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
+    #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
+  </style>
+  <script>
+    if(matchMedia('(max-width:760px),(max-height:520px) and (pointer:coarse)').matches||location.search==='?phone'){
+      const html=document.documentElement;
+      let wallpaper,open;
+      try{wallpaper=JSON.parse(localStorage.getItem('rizvisions-os-v10.6'))?.wallpaper;open=sessionStorage.getItem('pocket-open')}catch{}
+      const color=({dark:'#0f1012',maroon:'#3d101c',forest:'#0e3023'})[wallpaper]||'#f6f6f5';
+      html.style.setProperty('--boot',color);
+      html.style.setProperty('--handle',color==='#f6f6f5'?'#18181a':'white');
+      html.dataset.boot=open&&!new URLSearchParams(location.search).has('glass')?'home':'lock';
+      document.querySelector('meta[name=theme-color]').content=color;
+      setTimeout(()=>delete html.dataset.boot,8000);
+    }
+  </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/photos.png?v=106">
   <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/messages.png?v=106">
@@ -25,10 +50,20 @@
       link.href=link.href.split('?')[0];
     }
   </script>
-  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214e" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214e">
 </head>
 <body class="focus-pending">
+  <div id="firstPaint" aria-hidden="true"><span></span><time></time></div>
+  <script>
+    if(document.documentElement.dataset.boot==='lock'){
+      const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
+      node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+      time.textContent=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
+      time.style.fontSize='min('+(time.textContent.length===5?28:33)+'cqw,20dvh)';
+    }
+  </script>
+  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214f">
+
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
   <div id="os" class="os" data-wallpaper="grid">
     <header class="menu-bar" aria-label="Menu bar">
@@ -296,12 +331,22 @@
     </section>
   </template>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // On mobile media discovery can wait for the SDK without delaying the clock or gestures.
+    if(document.documentElement.dataset.boot){
+      window.pocketSDK=new Promise(done=>{
+        const sdk=document.createElement('script');
+        sdk.onload=sdk.onerror=()=>done();
+        sdk.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+        document.head.append(sdk);
+      });
+    }else document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
+  </script>
   <script src="supabase-config.js?v=1112"></script>
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os261214e"></script>
-  <script src="app.js?v=os261214e"></script>
+  <script src="phone.js?v=os261214f"></script>
+  <script src="app.js?v=os261214f"></script>
 </body>
 </html>
