@@ -501,10 +501,16 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #recents article+article{margin-left:-19%}
 #recents .resume{transform-origin:center;will-change:transform}
 
-@media (prefers-reduced-transparency:no-preference){
-  #lock::before{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
-    background:repeating-linear-gradient(90deg,#fff3 0,#fff1 2px,transparent 6px,#1111 13px,#0002 15px,#fff4 16px);
-    mask-image:linear-gradient(#0009, #0004 24%,#000 52%,#000b);
-    -webkit-mask-image:linear-gradient(#0009,#0004 24%,#000 52%,#000b)}
-  #lock time,#lock span{position:relative}
-}
+
+#lock .reeded{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.82;
+  transform:translate3d(0,var(--lift,0px),0);filter:blur(1.4px)}
+#lock.settling .reeded{transition:transform var(--duration,370ms) cubic-bezier(.21,.7,.23,1)}
+#lock:has(.reeded)::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,#0002,#fff5 4%,#fff1 10%,transparent 31%,#0001 80%,#0003 96%,#fff4) 0 0 / calc(100% / 19) 100%}
+#lock :is(time,span,.rim),#lock:after{z-index:2}
+#lock time,#lock span{position:relative;text-shadow:0 1px 12px var(--wall-base)}
+
+#os .pullPrevious{position:absolute;left:0;top:18%;width:70%;height:68%;pointer-events:none;will-change:transform}
+#os .pullPrevious:has(.snapshot){background:var(--window-content)}
+#os #musicHost.musicPreview.behindPane{z-index:1}
+#os:has(.pullPrevious) #pane{z-index:2}

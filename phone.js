@@ -361,6 +361,61 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const timer=setInterval(lockTime,10000);
     let y,dist=0,started,open=false,height,peak=0;
     const rim=lock.querySelector('.rim');
+    // Paint the visible home artwork once per change, then sample through
+    // cylindrical lenses. The sheet moves; the sampled image stays registered.
+    const glass=document.createElement('canvas');
+    glass.className='reeded';glass.setAttribute('aria-hidden','true');
+    let paintFrame;
+    function paintGlass(){
+      if(open||!glass.isConnected)return;
+      const box=root.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height);
+      if(!w||!h)return;
+      const source=document.createElement('canvas');
+      source.width=w;source.height=h;
+      const ctx=source.getContext('2d');
+      if(!ctx)return;
+      ctx.fillStyle=getComputedStyle(q('#wall')).backgroundColor;
+      ctx.fillRect(0,0,w,h);
+      const rect=n=>{const r=n.getBoundingClientRect();return [r.left-box.left,r.top-box.top,r.width,r.height]};
+      for(const n of home.querySelectorAll('.p-clock,#feature,.p-dock,.p-icons button>:first-child,.p-dock button>:first-child')){
+        const [x,y,b,a]=rect(n);
+        if(!b||!a)continue;
+        ctx.save();
+        if(n.tagName==='IMG'){
+          if(n.naturalWidth)ctx.drawImage(n,x,y,b,a);
+        }else{
+          ctx.beginPath();ctx.roundRect(x,y,b,a,Math.min(a,b)*.22);ctx.clip();
+          ctx.fillStyle=getComputedStyle(n).backgroundColor;
+          if(n===clock){
+            const g=ctx.createLinearGradient(x,y,x+b*.6,y+a);
+            g.addColorStop(0,'#0a162e');g.addColorStop(.72,'#355997');g.addColorStop(1,'#e3b5a5');ctx.fillStyle=g;
+          }
+          ctx.fillRect(x,y,b,a);
+          const media=n.matches('.p-dock')?null:n.querySelector('img,video');
+          const mw=media?.naturalWidth||media?.videoWidth,mh=media?.naturalHeight||media?.videoHeight;
+          if(mw&&mh){
+            const s=Math.max(b/mw,a/mh);
+            ctx.drawImage(media,x+(b-mw*s)/2,y+(a-mh*s)/2,mw*s,mh*s);
+          }
+        }
+        ctx.restore();
+      }
+      glass.width=w*2;glass.height=h;
+      const out=glass.getContext('2d'),pitch=w/19;
+      for(let i=0;i<w*2;i++){
+        const x=i/2,t=(x%pitch)/pitch*2-1;
+        const bend=pitch*(.32*t+.36*t**5);
+        const sample=Math.min(w-2,Math.max(0,x+bend));
+        out.drawImage(source,sample,0,2,h,i,0,1,h);
+      }
+    }
+    const scheduleGlass=()=>{cancelAnimationFrame(paintFrame);paintFrame=requestAnimationFrame(paintGlass)};
+    const observer=new ResizeObserver(scheduleGlass);
+    if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
+      lock.prepend(glass);observer.observe(root);
+      home.addEventListener('load',scheduleGlass,true);home.addEventListener('loadeddata',scheduleGlass,true);
+      scheduleGlass();
+    }
     // Sample the stationary grid in narrow bands along the moving lower edge.
     if(!reduced.matches&&!navigator.connection?.saveData){
       for(let i=0;i<8;i++){
@@ -388,7 +443,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(open)return;
       y=null;
       if(!ok){if(dist>0)lock.classList.add('settling');lift(0);return}
-      open=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
+      open=true;observer.disconnect();cancelAnimationFrame(paintFrame);
+      home.removeEventListener('load',scheduleGlass,true);home.removeEventListener('loadeddata',scheduleGlass,true);
+      clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
       root.classList.remove('locked');home.inert=false;touch.style.pointerEvents='none';
       if(reduced.matches){touch.remove();return}
       const duration=Math.max(180,445*(1-dist/root.clientHeight));
@@ -498,11 +555,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   switchKey.onclick=()=>showTray();
   let maskedScene,resuming=false,musicCard,tracking=0,busy=false;
   function followMusic(){
-    if(!musicCard||tray.hidden)return;
+    if(!musicCard||(tray.hidden&&!peekMusic))return;
     const r=musicCard.getBoundingClientRect(),box=root.getBoundingClientRect();
     // The iframe must stay mounted below the scroll surface. Cut its rounded
     // silhouette out of the preceding card, including during vertical dismissal.
-    const left=musicCard.closest('article').previousElementSibling?.querySelector('.scene');
+    const left=musicCard.closest('article')?.previousElementSibling?.querySelector('.scene');
     if(left!==maskedScene){
       if(maskedScene)maskedScene.style.clipPath='';
       maskedScene=left;
@@ -520,8 +577,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     tracking=requestAnimationFrame(followMusic);
   }
   function parkMusic(){
-    cancelAnimationFrame(tracking);musicCard=null;maskedScene=null;player.style.borderRadius='';
-    player.classList.remove('musicPreview');player.style.transform='';
+    cancelAnimationFrame(tracking);tracking=0;musicCard=null;maskedScene=null;player.style.borderRadius='';
+    player.classList.remove('musicPreview','behindPane');player.style.transform='';
     player.setAttribute('aria-hidden','true');
   }
   function hideTray(){
@@ -533,7 +590,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     hideTray();
     if(!recents.size)return;
     home.inert=true;root.classList.add('switching');tray.hidden=false;
-    for(const [id,item] of [...recents].reverse()){
+    for(const [id,item] of recents){
       const card=document.createElement('article');
       card.innerHTML='<button class="resume" aria-label="Resume '+esc(names[id])+'"><span>'+esc(names[id])+'</span></button>';
       const resume=card.firstChild;
@@ -565,7 +622,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       function dismiss(){
         if(busy||!card.isConnected||card.inert)return;
         busy=true;card.inert=true;pulse();
-        const target=card.nextElementSibling||card.previousElementSibling;
+        const target=card.previousElementSibling||card.nextElementSibling;
         tray.style.scrollSnapType='none';
         const done=()=>{
           if(!card.isConnected)return;
@@ -635,15 +692,18 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         }else restore();
       };
     }
-    tray.scrollLeft=0;
+    tray.scrollLeft=tray.scrollWidth;
     stackCards();
     if(start?.transform&&!reduced.matches){
-      const first=tray.firstElementChild;
+      const first=tray.lastElementChild;
       const matrix=new DOMMatrix(start.transform==='none'?undefined:start.transform);
       const r=first.querySelector('.scene').getBoundingClientRect(),box=root.getBoundingClientRect();
       const dy=box.top+box.height/2+matrix.m42-r.top-r.height/2;
       animate(first,[{transform:'translate3d('+matrix.m41+'px,'+dy+'px,0) scale('+(matrix.a/.7)+')'},{transform:'none'}],315);
-      for(const n of [...tray.children].slice(1))animate(n,[{transform:'translateX(35%)',opacity:0},{transform:'none',opacity:1}],310);
+      for(const n of [...tray.children].slice(0,-1)){
+        // Unfold from behind the active window toward the left.
+        animate(n,[{transform:'translateX(44%) scale(.90)'},{transform:'none'}],315);
+      }
     }else animate(tray,[{opacity:0},{opacity:1}],210);
     if(musicCard)followMusic();
   }
@@ -735,7 +795,31 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     return pane.animate(frames,{...timing,fill:opening?'none':'forwards'});
   }
+  let peekCard,peekMusic=false;
+  function stopPeek(){
+    peekCard?.remove();peekCard=null;
+    if(peekMusic){parkMusic();peekMusic=false}
+  }
+  function pullPrevious(progress){
+    if(!peekCard){
+      const previous=[...recents].reverse().find(([id])=>id!==app);
+      if(!previous)return;
+      const [id,item]=previous;
+      peekCard=document.createElement('div');
+      peekCard.className='scene pullPrevious';peekCard.inert=true;
+      root.insertBefore(peekCard,pane);
+      if(id==='spotify'&&player.firstChild){
+        peekMusic=true;musicCard=peekCard;player.inert=true;
+        player.classList.add('musicPreview','behindPane');
+      }else{
+        peekCard.append(item.preview);item.preview.scrollTop=item.offset;
+      }
+    }
+    peekCard.style.transform='translate3d('+(-103+progress*44)+'%,0,0) scale(' +(.91+.09*progress)+')';
+    if(peekMusic&&!tracking)followMusic();
+  }
   function resetCard(){
+    stopPeek();
     root.classList.remove('readyTray');
     player.getAnimations().forEach(a=>a.cancel());
     pane.getAnimations().forEach(a=>a.cancel());
@@ -957,11 +1041,13 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       root.classList.toggle('readyTray',d.peek);
       depthEffect(Math.min(1,Math.max(.18,1-(lift/h-.16)*2.6)));
       if(!reduced.matches){
+        const reveal=Math.max(0,Math.min(1,(lift/h-.025)/.12,(.29-lift/h)/.095));
+        if(reveal)pullPrevious(reveal);else stopPeek();
         const a=d.catchFrame;
         const blend=a?Math.max(0,1-Math.abs(y)/135):0;
         const matrix=a?new DOMMatrix(a.transform==='none'?undefined:a.transform):new DOMMatrix();
         const scale=(1-.47*p)*(1+(matrix.a-1)*blend);
-        const tx=x*.58+matrix.m41*blend,ty=-Math.min(140,lift*.46)+matrix.m42*blend;
+        const tx=x*.58+matrix.m41*blend+Math.min(29,lift*.2)*Math.min(1,Math.max(0,(h*.31-lift)/(h*.12))),ty=-Math.min(140,lift*.46)+matrix.m42*blend;
         pane.style.transform='translate3d('+tx+'px,'+ty+'px,0) perspective(1250px) rotateX('+(-5*p)+'deg) scale('+scale+')';
         pane.style.borderRadius=Math.max((parseFloat(a?.borderRadius)||0)*blend,Math.min(60,Math.sqrt(lift)*6))+'px';
         if(a){

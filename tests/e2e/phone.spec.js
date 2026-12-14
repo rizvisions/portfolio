@@ -169,6 +169,8 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await swipe(grab,145,true);
   await expect(page.locator('#recents article')).toHaveCount(2);
+  await expect(page.locator('#recents article').last()).toContainText('Settings');
+  await expect.poll(()=>page.locator('#recents').evaluate(n=>n.scrollWidth-n.scrollLeft-n.clientWidth)).toBeLessThan(3);
   expect(await page.locator('#recents article').evaluateAll(([a,b])=>a.offsetLeft+a.offsetWidth>b.offsetLeft)).toBe(true);
   await expect(page.locator('#recents')).not.toContainText('draft stays here');
   await swipe(page.getByRole('button',{name:'Resume Settings'}),130);
@@ -243,11 +245,19 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await page.waitForFunction(()=>document.querySelector('#pane').getAnimations().some(a=>a.effect.getTiming().fill==='forwards'));
   expect(await page.locator('#musicHost').evaluate(n=>n.getAnimations().some(a=>a.effect.getTiming().fill==='forwards'))).toBe(true);
   await expect(page.locator('#pane')).toBeHidden();
-  await launch('settings');await close();await launch('spotify');
+  await launch('settings');
+  await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  await page.mouse.move(190,820);await page.mouse.down();await page.mouse.move(190,705,{steps:6});
+  await expect.poll(()=>page.locator('#musicHost').evaluate(n=>{
+    const r=n.getBoundingClientRect();return r.left<0&&r.right>20&&r.right<180;
+  })).toBe(true);
+  await page.mouse.move(190,820,{steps:6});await page.mouse.up();
+  await expect(page.locator('#pane')).toHaveCSS('transform','none');
+  await close();await launch('spotify');
   await expect(player).toHaveAttribute('data-session','playing');
   expect(loads).toBe(1);
   await close();await page.locator('#switchKey').click();
-  const card=page.locator('#recents article').first();
+  const card=page.locator('#recents article').last();
   await expect(card).toContainText('Spotify');
   await expect(page.frameLocator('#musicHost iframe').getByText('Player')).toBeVisible();
   await expect(player).toHaveAttribute('data-session','playing');
@@ -280,15 +290,15 @@ test('Recents renders app content, including posterless media and Spotify',async
     if(id==='photos')await expect(page.locator('.p-tiles button')).toHaveCount(3);
     await close();
     await page.locator('#switchKey').click();
-    const preview=page.locator('#recents article').first().locator('.snapshot');
+    const preview=page.locator('#recents article').last().locator('.snapshot');
     await expect(preview).toHaveAttribute('data-page',id);
     await expect(preview).toBeVisible();
     if(id!=='spotify')await expect(preview).toHaveText(/\S/);
     await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
-    if(id==='settings'){
+    if(id==='spotify'){
       const cards=page.locator('#recents article');
       expect(await cards.evaluateAll(ns=>ns.every((n,i)=>!i||+n.style.zIndex>+ns[i-1].style.zIndex))).toBe(true);
-      await expect(cards.first().locator('.scene')).toHaveCSS('clip-path',/path/);
+      await expect(cards.nth(-2).locator('.scene')).toHaveCSS('clip-path',/path/);
     }
     if(id==='spotify')await expect(page.locator('#musicHost.musicPreview iframe')).toBeVisible();
     if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
@@ -315,6 +325,7 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.goto('/');
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
+  await expect.poll(()=>page.locator('#lock canvas').evaluate(n=>n.width)).toBeGreaterThan(390);
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
   await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
   await page.locator('#lock').click();
