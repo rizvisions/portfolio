@@ -325,12 +325,13 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await page.goto('/');
   await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
-  await expect(page.locator('#lock canvas,#lock img')).toHaveCount(0);
+  await expect(page.locator('#lock .glassFilm canvas')).toBeVisible();
+  await expect(page.locator('#lock svg,#lock img')).toHaveCount(0);
   await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
-  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter',/blur/);
+  await expect(page.locator('#lock')).toHaveCSS('backdrop-filter','none');
   await page.locator('#lock').click();
-  await expect(page.locator('#lock span')).not.toContainText(',');
+  await expect(page.locator('#lock > span')).not.toContainText(',');
   await page.mouse.move(190,800);await page.mouse.down();await page.mouse.move(190,742,{steps:5});
   expect((await page.locator('#lock').boundingBox()).y).toBeLessThan(-40);
   expect(await page.locator('#lock').evaluate(n=>parseFloat(getComputedStyle(n).borderBottomLeftRadius))).toBeGreaterThan(20);
@@ -442,4 +443,102 @@ test('lock keeps featured media still through rotation and cancelled pull',async
   await page.mouse.up();await page.clock.fastForward(600);
   await expect(page.locator('#lock')).toBeVisible();
   await still();
+});
+
+test('lock resists taps and glides from the release point with registered glass',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  let resume;
+  const gate=new Promise(resolve=>resume=resolve);
+  await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
+  await page.goto('/',{waitUntil:'commit'});
+  const boot=page.locator('#firstPaint');
+  await expect(boot).toBeVisible();
+  expect(await boot.evaluate(n=>getComputedStyle(n,'::before').backgroundImage)).toContain('repeating-linear-gradient');
+  resume();
+  const lock=page.locator('#lock.ready.reeded');
+  await expect(lock).toBeVisible();
+  await page.locator('#lock .veil').waitFor({state:'hidden'});
+  await info.attach('satin',{body:await page.screenshot(),contentType:'image/png'});
+  const pull=async distance=>{
+    await page.mouse.move(195,800);await page.mouse.down();
+    await page.mouse.move(195,800-distance,{steps:6});
+    await page.waitForTimeout(130);
+  };
+  await pull(220);
+  await page.mouse.up();
+  await expect.poll(async()=>Math.abs(Math.round((await lock.boundingBox()).y))).toBe(0);
+  await pull(330);
+  expect((await lock.boundingBox()).y).toBeCloseTo(-330,0);
+  const film=lock.locator('.glassFilm');
+  expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
+  // Sample the actual release animations deterministically, even on slow CI.
+  await page.evaluate(()=>window.addEventListener('pointerup',()=>{
+    for(const a of document.querySelector('#lock').getAnimations({subtree:true})){
+      a.pause();a.currentTime=a.effect.getTiming().duration*.25;
+    }
+  },{once:true}));
+  await page.mouse.up();
+  const y=(await lock.boundingBox()).y;
+  expect(y).toBeLessThan(-330);
+  expect(y).toBeGreaterThan(-844);
+  expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
+  await lock.evaluate(n=>n.getAnimations({subtree:true}).forEach(a=>a.play()));
+  await expect(page.locator('#unlockSurface')).toHaveCount(0);
+  await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
+});
+
+test('Satin stays registered during drag and finishes through intermediate frames',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const lock=page.locator('#lock.ready'), film=lock.locator('.glassFilm');
+  await expect(film).toBeVisible();
+  const start=(await film.boundingBox()).y;
+  await page.mouse.move(190,800);await page.mouse.down();
+  await page.mouse.move(190,565,{steps:7});
+  await expect.poll(async()=>Math.round((await lock.boundingBox()).y)).toBe(-235);
+  expect(Math.abs((await film.boundingBox()).y-start)).toBeLessThan(1);
+  await page.waitForTimeout(140);await page.mouse.up();
+  await expect.poll(async()=>Math.abs((await lock.boundingBox()).y)).toBeLessThan(.2);
+  await page.mouse.move(190,800);await page.mouse.down();
+  await page.mouse.move(190,475,{steps:5});
+  await page.evaluate(()=>{
+    const el=document.querySelector('#lock');
+    window.releaseSamples=[];
+    requestAnimationFrame(function sample(){
+      if(!el.isConnected)return;
+      window.releaseSamples.push(-el.getBoundingClientRect().top);
+      requestAnimationFrame(sample);
+    });
+  });
+  await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);
+  const samples=await page.evaluate(()=>window.releaseSamples);
+  expect(samples.filter(y=>y>335&&y<840).length).toBeGreaterThan(1);
+  expect(Math.max(...samples)).toBeGreaterThan(790);
+});
+
+test('lock resists taps while Satin keeps the Instagram color continuous at different toolbar heights',async({page})=>{
+  await installDeterministicMedia(page);
+  await page.setViewportSize({width:402,height:735});
+  await page.goto('/');
+  const film=page.locator('#lock.ready .glassFilm canvas');
+  await expect(film).toBeVisible();
+  for(const height of [735,788,677,740]){
+    await page.setViewportSize({width:402,height});
+    await expect(film).toHaveJSProperty('height',height);
+    const {center,range}=await film.evaluate(canvas=>{
+      const rect=document.querySelector('#launcher [data-go=instagram] img').getBoundingClientRect();
+      const ctx=canvas.getContext('2d');
+      const colors=ctx.getImageData(Math.round(rect.x+rect.width/2)-5,Math.round(rect.y+rect.height/2)-5,11,11).data;
+      let sum=0;
+      for(let i=0;i<colors.length;i+=4)sum+=colors[i]-colors[i+1];
+      const row=ctx.getImageData(100,Math.round(canvas.height*.73),180,1).data;
+      const red=Array.from(row).filter((_,i)=>i%4===0);
+      return {center:sum/121,range:Math.max(...red)-Math.min(...red)};
+    });
+    expect(center).toBeGreaterThan(100);
+    expect(range).toBeLessThan(10);
+  }
 });

@@ -355,64 +355,117 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
-  // Freeze a DOM twin only after the real launcher has settled. Never draw substitute icons.
   function makePane(lock){
-    if(matchMedia('(prefers-reduced-transparency:reduce)').matches||
-       !window.SVGFEDisplacementMapElement)return;
-    const copy=stage.cloneNode(true);
-    copy.removeAttribute('id');copy.className='glassScene';copy.inert=true;
-    copy.setAttribute('aria-hidden','true');
-    copy.querySelectorAll('[id]').forEach(el=>{
-      el.classList.add('glass-'+el.id);el.removeAttribute('id');
-    });
-    const film=document.createElement('div');
+    if(matchMedia('(prefers-reduced-transparency:reduce)').matches)return;
+    const film=document.createElement('div'),canvas=document.createElement('canvas');
     film.className='glassFilm';
-    const lens=document.createElement('div');
-    lens.className='glassLens';lens.append(copy);
-    film.append(lens);
-    const pitch=13, bend=2.8, soft=17; // Satin
+    film.setAttribute('aria-hidden','true');
+    film.append(canvas);
     function render(){
-      const w=stage.clientWidth,h=stage.clientHeight;
+      const box=stage.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height);
       if(!w||!h)return;
-      // Encode offsets and incident light at twice CSS resolution. The field
-      // varies slowly vertically so only 128 rows need to be sampled.
-      const map=document.createElement('canvas');map.width=w*2;map.height=128;
-      const ctx=map.getContext('2d'),pixels=ctx.createImageData(map.width,128);
-      const shine=ctx.createImageData(map.width,128);
-      const ribs=Math.round(w/pitch);
-      const phase=Array.from({length:map.width},(_,x)=>2*Math.PI*(x+.5)*ribs/map.width);
-      for(let y=0;y<128;y++){
-        const v=y/127,fade=Math.min(1,v*14,(1-v)*13);
-        const strength=fade*(1-.38*v);
-        phase.forEach((a,x)=>{
-          const i=(y*map.width+x)*4;
-          const light=Math.pow((1+Math.cos(a-.8))/2,6);
-          const dark=Math.pow((1+Math.cos(a+1))/2,3);
-          const dx=-bend*(Math.sin(a)-.18*Math.sin(2*a));
-          const dy=.65*Math.cos(a);
-          pixels.data.set([128+dx*strength*8,128+dy*strength*8,0,255],i);
-          const c=light>dark?255:0;
-          shine.data.set([c,c,c,Math.abs(58*light-30*dark)*strength],i);
-        });
+      const source=document.createElement('canvas');
+      source.width=w;source.height=h;
+      const ctx=source.getContext('2d',{willReadFrequently:true});
+      ctx.imageSmoothingQuality='high';
+      const colors=getComputedStyle(root);
+      ctx.fillStyle=colors.getPropertyValue('--wall-base');
+      ctx.fillRect(0,0,w,h);
+      function tile(el,fill,img,radius){
+        const rect=el.getBoundingClientRect(),x=rect.left-box.left,y=rect.top-box.top;
+        const a=rect.width,b=rect.height;
+        if(!a||!b)return;
+        ctx.save();
+        ctx.beginPath();ctx.roundRect(x,y,a,b,radius);ctx.clip();
+        if(fill){ctx.fillStyle=fill;ctx.fillRect(x,y,a,b)}
+        if(img?.naturalWidth){
+          const scale=Math.max(a/img.naturalWidth,b/img.naturalHeight);
+          const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
+          ctx.drawImage(img,x+(a-iw)/2,y+(b-ih)/2,iw,ih);
+        }
+        if(el.classList.contains('p-date')){
+          ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='bold 30px sans-serif';
+          ctx.fillText(el.querySelector('b').textContent,x+a/2,y+b*.8);
+        }
+        ctx.restore();
       }
-      ctx.putImageData(pixels,0,0);
-      const field=map.toDataURL();
-      ctx.putImageData(shine,0,0);
-      film.style.backgroundImage='url('+map.toDataURL()+')';
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('width','0');svg.setAttribute('height','0');
-      svg.innerHTML='<defs><filter id="reed" filterUnits="userSpaceOnUse" x="0" y="0" width="'+w+'" height="'+h+'" color-interpolation-filters="sRGB">'+
-        '<feGaussianBlur in="SourceGraphic" stdDeviation="3.2 '+soft+'" edgeMode="duplicate" result="soft"/>'+
-        '<feImage width="'+w+'" height="'+h+'" preserveAspectRatio="none" href="'+field+'" result="field"/>'+
-        '<feDisplacementMap in="soft" in2="field" xChannelSelector="R" yChannelSelector="G" scale="32"/></filter></defs>';
-      film.querySelector('svg')?.remove();film.prepend(svg);
+      const sky=ctx.createLinearGradient(0,0,0,h*.3);
+      sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
+      tile(q('.p-clock'),sky,null,26);
+      tile(feature,'#283345',feature.querySelector('img'),26);
+      tile(q('.p-dock'),colors.getPropertyValue('--dock-glass-top'),null,36);
+      for(const button of tilesById.values()){
+        const art=button.firstElementChild;
+        tile(art,art.matches('.p-date')?'white':null,art.matches('img')?art:art.querySelector('img'),15);
+      }
+      // Three box passes approximate Satin's 3.2 x 17 CSS px Gaussian.
+      // Average every row before refraction so thin white strokes never
+      // turn into entire columns when Safari changes the viewport height.
+      const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+      const scratch=new Uint8ClampedArray(data.length);
+      function blur(src,dst,length,lines,step,stride,radius){
+        const count=2*radius+1;
+        for(let line=0;line<lines;line++){
+          for(let c=0;c<3;c++){
+            const start=line*stride+c;
+            let sum=src[start]*(radius+1);
+            for(let i=1;i<=radius;i++)sum+=src[start+Math.min(i,length-1)*step];
+            for(let i=0;i<length;i++){
+              dst[start+i*step]=sum/count;
+              sum+=src[start+Math.min(length-1,i+radius+1)*step]-src[start+Math.max(0,i-radius)*step];
+            }
+          }
+        }
+      }
+      for(let pass=0;pass<3;pass++){
+        blur(data,scratch,w,h,4,w*4,pass===0?2:3);
+        blur(scratch,data,h,w,w*4,4,pass===0?16:17);
+      }
+      // Bake the original Satin field, saturation and soft-light blend once.
+      // The compositor only moves the resulting bitmap during the gesture.
+      canvas.width=w;canvas.height=h;
+      const out=canvas.getContext('2d'),frame=out.createImageData(w,h);
+      const dest=frame.data,ribs=Math.round(w/13);
+      const field=Array.from({length:w},(_,x)=>{
+        const a=2*Math.PI*(x+.5)*ribs/w;
+        const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
+        return {dx:-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy:.65*Math.cos(a),
+          shine:(light>dark?1:-1)*Math.abs(58*light-30*dark)/255};
+      });
+      const rgb=new Float32Array(3);
+      for(let y=0;y<h;y++){
+        const v=(y+.5)/h,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
+        for(let x=0;x<w;x++){
+          const {dx,dy,shine}=field[x],i=4*(y*w+x);
+          const u=Math.max(0,Math.min(w-1,x+dx*strength));
+          const t=Math.max(0,Math.min(h-1,y+dy*strength));
+          const left=Math.floor(u),top=Math.floor(t),fx=u-left,fy=t-top;
+          const p=4*(top*w+left),q=p+(left<w-1?4:0),row=top<h-1?w*4:0;
+          for(let c=0;c<3;c++){
+            rgb[c]=((1-fy)*(data[p+c]*(1-fx)+data[q+c]*fx)+
+              fy*(data[p+row+c]*(1-fx)+data[q+row+c]*fx))/255;
+          }
+          const luma=.213*rgb[0]+.715*rgb[1]+.072*rgb[2];
+          for(let c=0;c<3;c++){
+            const base=Math.max(0,Math.min(1,luma+1.32*(rgb[c]-luma)));
+            const highlight=base<=.25?((16*base-12)*base+4)*base:Math.sqrt(base);
+            const delta=shine>0?highlight-base:base*(1-base);
+            dest[i+c]=255*(base+shine*strength*delta);
+          }
+          dest[i+3]=255;
+        }
+      }
+      out.putImageData(frame,0,0);
     }
     render();
     lock.prepend(film);lock.classList.add('reeded');
     let size=stage.clientWidth+":"+stage.clientHeight;
-    const resize=new ResizeObserver(()=>{
+    const resize=new ResizeObserver(async()=>{
       const next=stage.clientWidth+":"+stage.clientHeight;
-      if(next!==size){size=next;render()}
+      if(next===size)return;
+      size=next;
+      await lock.parentElement?.waitForRest();
+      if(lock.isConnected&&next===size)render();
     });
     resize.observe(stage);
     return ()=>resize.disconnect();
@@ -431,46 +484,89 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   if(!sessionStorage.getItem('pocket-open')){
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
-    let y,dist=0,started,open=false,height,peak=0;
     const rim=lock.querySelector('.rim');
+    let drag=null,dist=0,open=false,flight=null,film=null;
+    const translate=d=>'translate3d(0,'+d+'px,0)';
     function clearGlass(){
       disposeGlass?.();touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
       if(queueAfterUnlock&&picks.length){slot=-1;rotate()}
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
-    function lift(d){
-      d=Math.max(0,d);
+    function paint(d){
       dist=d;
-      lock.style.transform='translate3d(0,'+(-d)+'px,0)';
-      lock.style.setProperty('--lift',d+'px');
-      lock.style.setProperty('--curve',Math.min(54,d*.52)+'px');
-      rim.style.opacity=Math.min(1,d/40);
+      lock.style.transform=translate(-d);
+      if(film)film.style.transform=translate(d);
+      if(d<90||lock.style.borderBottomLeftRadius!=='48px'){
+        const radius=Math.min(48,d*.55)+'px';
+        lock.style.borderRadius='0 0 '+radius+' '+radius;
+      }
+      rim.style.opacity=Math.min(1,d/42);
+    }
+    function settle(ok,speed=0){
+      const height=touch.clientHeight;
+      if(drag)paint(drag.d);
+      drag=null;
+      if(ok){open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse()}
+      const target=ok?height:0;
+      const remaining=Math.abs(target-dist);
+      function complete(){
+        flight=null;
+        if(ok)clearGlass();else paint(0);
+        touch.dispatchEvent(new Event('rest'));
+      }
+      if(reduced.matches||remaining<1){complete();return}
+      // Equal and opposite compositor tracks keep the optical layer registered.
+      const velocity=Math.max(0,ok?speed:-speed);
+      const duration=Math.max(225,Math.min(460,255+remaining/height*265-velocity*55));
+      const slope=Math.min(.83,.30+velocity*duration/remaining*.24);
+      const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
+      const from=dist;
+      const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
+      if(film)tracks.push(film.animate([{transform:translate(from)},{transform:translate(target)}],opts));
+      if(!ok){
+        tracks.push(rim.animate([{opacity:rim.style.opacity},{opacity:0}],opts));
+        tracks.push(lock.animate([{borderRadius:lock.style.borderRadius},{borderRadius:'0px'}],opts));
+      }
+      flight=tracks;
+      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+        if(flight!==tracks)return;
+        complete();
+        tracks.forEach(a=>a.cancel());
+      },()=>{}); // A new touch can catch a returning pane mid-flight.
     }
     touch.onpointerdown=e=>{
-      if(open||!e.isPrimary)return;
-      if(!lock.classList.contains('ready')&&!frozen)lock.classList.add('earlyDrag')
-      const top=root.getBoundingClientRect().top-lock.getBoundingClientRect().top;
-      lock.classList.remove('settling');lock.getAnimations().forEach(a=>a.cancel());
-      height=root.clientHeight;peak=0;y=e.clientY+top;started=performance.now();lift(top);
+      if(open||drag||!e.isPrimary)return;
+      if(flight){
+        const current=touch.getBoundingClientRect().top-lock.getBoundingClientRect().top;
+        flight.forEach(a=>a.cancel());flight=null;paint(Math.max(0,current));
+      }
+      film=lock.querySelector('.glassFilm')||lock.querySelector('.veil');
+      drag={id:e.pointerId,origin:e.clientY+dist,d:dist,h:touch.clientHeight,samples:[[e.timeStamp,dist]]};
       touch.setPointerCapture(e.pointerId);
     };
-    touch.onpointermove=e=>{if(e.isPrimary&&y!=null){lift(Math.max(0,y-e.clientY));peak=Math.max(peak,dist)}};
-    function finish(ok){
-      if(open)return;
-      y=null;
-      if(!ok){lock.classList.remove('earlyDrag');if(dist>0)lock.classList.add('settling');lift(0);return}
-      open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
-      touch.style.pointerEvents='none';
-      if(reduced.matches){clearGlass();return}
-      const duration=Math.max(180,445*(1-dist/root.clientHeight));
-      lock.style.setProperty('--duration',duration+'ms');
-      lock.classList.add('settling');lift(root.clientHeight+55);
-      setTimeout(clearGlass,duration+30);
+    function sample(e){
+      const d=Math.min(drag.h,Math.max(0,drag.origin-e.clientY));
+      drag.d=d;
+      drag.samples.push([e.timeStamp,d]);
+      while(drag.samples.length>1&&drag.samples[0][0]<e.timeStamp-95)drag.samples.shift();
     }
-    touch.onpointerup=e=>e.isPrimary&&finish(dist>height*.29||(peak>height*.34&&dist>height*.20)||(dist>height*.18&&dist/(performance.now()-started)>.54));
-    touch.onpointercancel=()=>finish(false);
-    lock.onclick=e=>{if(e.detail===0)finish(true)};
+    touch.onpointermove=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      paint(drag.d);
+    };
+    touch.onpointerup=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      const [t,start]=drag.samples[0],v=(drag.d-start)/Math.max(16,e.timeStamp-t);
+      const fraction=drag.d/drag.h;
+      // A deliberate flick can travel less. A pause discards old momentum.
+      settle(fraction>=.16&&fraction+Math.max(-.18,Math.min(.19,v*125/drag.h))>=.34,v);
+    };
+    touch.onpointercancel=touch.onlostpointercapture=e=>{if(e.pointerId===drag?.id)settle(false)};
+    lock.onclick=e=>{if(!open&&!drag&&!flight&&e.detail===0)settle(true)};
+    touch.waitForRest=()=>drag||flight?new Promise(done=>touch.addEventListener('rest',done,{once:true})):Promise.resolve();
   }
   function animate(el,frames,duration=320){
     if(!el||reduced.matches)return;
@@ -1200,7 +1296,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       }catch{posterDone();return}
       finally{v.removeAttribute('src');v.load()}
     }
-    const still=new Image();still.alt='';still.src=url;
+    const still=new Image();still.crossOrigin='anonymous';still.alt='';still.src=url;
     try{
       await still.decode();
       try{localStorage.setItem('pocketStill',JSON.stringify({url,video:item.type==='video',at:Date.now()}))}catch{}
@@ -1218,7 +1314,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     let cache;
     try{cache=JSON.parse(localStorage.getItem('pocketStill'))}catch{}
     if(cache?.url&&Date.now()-cache.at<86400000&&(cache.url.startsWith(window.RIZVISIONS_SUPABASE?.url+'/')||cache.url.startsWith('data:image/jpeg;base64,'))){
-      const img=new Image();img.alt='';img.src=cache.url;
+      const img=new Image();img.crossOrigin='anonymous';img.alt='';img.src=cache.url;
       img.decode().then(()=>{
         if(!locked()||frozen||feature.children.length)return;
         feature.replaceChildren(img);feature.classList.toggle('clip',cache.video);
@@ -1226,10 +1322,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       }).catch(()=>{});
     }
     const timeout=ms=>new Promise(done=>setTimeout(done,ms));
-    await Promise.all([decoded,Promise.race([posterReady,timeout(1800)])]);
+    await Promise.race([Promise.all([decoded,posterReady]),timeout(850)]);
     if(!locked()||frozen)return;
     frozen=true;
-    if(lock.classList.contains('earlyDrag')){lock.classList.add('ready');return}
+    const surface=lock.parentElement;
+    await surface.waitForRest();
+    if(!lock.isConnected)return;
     try{disposeGlass=makePane(lock)}catch{lock.classList.remove('reeded')}
     requestAnimationFrame(()=>requestAnimationFrame(()=>lock.classList.add('ready')));
   }
