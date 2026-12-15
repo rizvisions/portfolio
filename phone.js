@@ -426,6 +426,43 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(time.getAttribute('aria-label')!==digits)paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
     }
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
+    if(first?.classList.contains('wakeStart')&&!reduced.matches){
+      touch.classList.add('wakeStart');
+      const tracks=[];
+      let light;
+      function interrupt(){
+        delete touch.startWake;
+        touch.classList.remove('wakeStart');
+        tracks.forEach(track=>track.cancel());
+        light?.remove();
+      }
+      touch.addEventListener('pointerdown',interrupt,{once:true,capture:true});
+      touch.startWake=()=>{
+        if(!touch.classList.contains('wakeStart'))return;
+        touch.classList.remove('wakeStart');
+        if(reduced.matches||!touch.animate)return;
+        const ease='cubic-bezier(.18,.72,.24,1)';
+        const animate=(el,frames,duration=2240,delay=0,easing=ease)=>{
+          if(el)tracks.push(el.animate(frames,{duration,delay,easing,fill:'backwards'}));
+        };
+        const time=lock.querySelector('time');
+        animate(touch,[{filter:'brightness(.19)'},{filter:'brightness(1)'}],1200);
+        animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)',scale:'1.09'},{filter:'blur(0px)',scale:'1'}]);
+        animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}]);
+        const mask=time.querySelector('.frostWindow');
+        if(mask){
+          light=document.createElement('i');
+          light.style.cssText='position:absolute;inset:-40%;pointer-events:none;background:linear-gradient(112deg,transparent 39%,#fff4 46%,#fffffff5 50%,#fffc 51%,#b7dfff38 57%,transparent 62%)';
+          mask.append(light);
+          animate(light,[{transform:'translateX(-72%)'},{transform:'translateX(72%)'}],680,480,'cubic-bezier(.32,.1,.58,.97)');
+          tracks.at(-1).finished.then(()=>light.remove(),()=>light.remove());
+        }
+        Promise.allSettled(tracks.map(a=>a.finished)).then(()=>{
+          touch.removeEventListener('pointerdown',interrupt,true);
+          delete touch.startWake;
+        });
+      };
+    }
     const timer=setInterval(lockTime,10000);
     const rim=lock.querySelector('.rim');
     let drag=null,dist=0,open=false,flight=null,surfaces=[];
@@ -481,7 +518,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     function nudge(){
       if(interacted||drag||flight||open||!touch.isConnected||reduced.matches)return;
-      if(document.hidden||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
+      if(document.hidden||touch.startWake||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
       captureSurfaces();
       bounce(0,0,()=>{
         if(++attempt<2&&!interacted)idle=setTimeout(nudge,5400);
@@ -1097,7 +1134,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(!lock.isConnected)return;
     if(lock!==initialLock)return;
     try{disposeGlass=makePane(lock)}catch{if(!lock.querySelector('.glassFilm'))lock.classList.remove('reeded')}
-    requestAnimationFrame(()=>requestAnimationFrame(()=>lock.classList.add('ready')));
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(lock!==initialLock||!initialLock.isConnected)return;
+      initialLock.classList.add('ready');
+      surface.startWake?.();
+    }));
   }
   reveal();
   loadMedia();
