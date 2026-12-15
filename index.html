@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f2f2f2" />
   <style>
-    html[data-boot] {background:var(--boot)!important}
+    html[data-boot] {background:var(--wake-edge,var(--boot))!important}
     html[data-boot] body {margin:0;background:transparent!important}
     html[data-boot] body>:not(#firstPaint){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
     #firstPaint{display:none}
@@ -17,7 +17,7 @@
     #firstPaint .frostSource{position:absolute;max-width:none;max-height:none}
     #firstPaint time>canvas{position:relative}
     #firstPaint span{color:white;text-shadow:0 1px 10px #0003}
-    html[data-boot="lock"] #firstPaint{display:flex;position:fixed;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
+    html[data-boot="lock"] #firstPaint{display:flex;position:absolute;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
       flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
       color:var(--handle);background:var(--boot)}
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
@@ -28,9 +28,9 @@
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,#os #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
 @media(max-height:490px){#firstPaint>time,#os #lock>time{width:55%;height:46dvh}}
-    /* Keep both Safari boundaries at the wallpaper tint throughout Wake. */
+    /* Uniform Wake layer, including the top and bottom edges. */
     .wakeShade{position:absolute;inset:0;z-index:10;pointer-events:none;opacity:0;
-      background:linear-gradient(transparent 1%,#0006 5%,#000 12%,#000 88%,#0006 95%,transparent 99%)}
+      background:#000}
     .wakeStart>.wakeShade{opacity:.81}
     .wakeStart .glassFilm{filter:blur(17px)}
     .wakeStart time[data-frost]{filter:blur(6px);opacity:.32!important}
@@ -44,7 +44,15 @@
       html.style.setProperty('--boot',color);
       html.style.setProperty('--handle',color==='#f6f6f5'?'#18181a':'white');
       html.dataset.boot=open?'home':'lock';
-      document.querySelector('meta[name=theme-color]').content=color;
+      let edge=color;
+      try{
+        if(!open&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&localStorage.getItem('quietMotion')!=='1'){
+          const rgb=color.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*.19));
+          edge='rgb('+rgb.join(',')+')';
+          html.style.setProperty('--wake-edge',edge);
+        }
+      }catch{}
+      document.querySelector('meta[name=theme-color]').content=edge;
       setTimeout(()=>{
         if(!document.querySelector('#firstPaint .glassFilm'))delete html.dataset.boot;
       },8000);
@@ -66,13 +74,13 @@
   <meta property="og:site_name" content="RIZVISIONS" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://rizvisions.com/" />
-  <meta property="og:image" content="https://rizvisions.com/assets/brand/rizvisions-glass.png" />
+  <meta property="og:image" content="https://rizvisions.com/assets/brand/rizvisions-onyx.png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="RIZVISIONS wordmark in frosted glass over blue fluted glass" />
+  <meta property="og:image:alt" content="RIZVISIONS wordmark in frosted glass over black fluted glass" />
   <meta property="og:image:type" content="image/png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://rizvisions.com/assets/brand/rizvisions-glass.png" />
+  <meta name="twitter:image" content="https://rizvisions.com/assets/brand/rizvisions-onyx.png" />
   <meta name="description" content="The internet home of Riz Zaheer — work, photography, projects, notes, and whatever else." />
   <link rel="icon" href="assets/icons/macos/rizvisions.png" />
   <script>
@@ -346,9 +354,7 @@
   <script>
     if(document.documentElement.dataset.boot==='lock'){
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
-      try{
-        if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&localStorage.getItem('quietMotion')!=='1')node.classList.add('wakeStart');
-      }catch{}
+      if(document.documentElement.style.getPropertyValue('--wake-edge'))node.classList.add('wakeStart');
       node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
       const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
       time.dataset.frost='';
@@ -649,7 +655,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=early02"></script>
+  <script src="phone.js?v=early03"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
