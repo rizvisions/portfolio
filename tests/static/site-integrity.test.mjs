@@ -72,3 +72,15 @@ test("admin preserves editable media location and video metadata", async () => {
   }
   assert.match(admin, /metadata:\s*\{[\s\S]{0,500}locationName[\s\S]{0,500}frameRate/);
 });
+
+test("Messages can read the RIZVISIONS card without executing scripts", async () => {
+  const head = (await read("index.html")).split("</head>")[0];
+  assert.match(head, /<title>RIZVISIONS<\/title>/);
+  assert.match(head, /property="og:title" content="RIZVISIONS"/);
+  const image = new URL(head.match(/property="og:image" content="([^"]+)"/)[1]);
+  assert.equal(image.origin, "https://rizvisions.com");
+  const png = await readFile(path.join(root, image.pathname));
+  for (const [dim, offset] of [["width", 16], ["height", 20]]) {
+    assert.ok(head.includes('property="og:image:' + dim + '" content="' + png.readUInt32BE(offset) + '"'));
+  }
+});
