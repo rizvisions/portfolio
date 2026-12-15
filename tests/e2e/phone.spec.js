@@ -88,7 +88,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
     await expect(page.locator('body')).toHaveCSS('background-color',color);
     await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content',color);
   };
-  await expect(page.locator('#wall .p-sign')).toHaveCount(1);
+  await expect(page.locator('#wall .p-sign,.signature')).toHaveCount(0);
   const open=async id=>{
     await page.locator('#launcher :is(.p-icons,.p-dock) [data-go="'+id+'"]').click();
     await expect(pane).toHaveAttribute('data-page',id);
@@ -323,7 +323,7 @@ async function unlock(page){
 test('lock resists taps, app order persists, and closing contracts continuously',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  await expect(page.locator('#lock time')).toHaveText(/^\d{1,2}:\d{2}$/);
+  await expect(page.locator('#lock time')).toHaveAttribute('aria-label',/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
   await expect(page.locator('#lock .glassFilm canvas')).toBeVisible();
   await expect(page.locator('#lock svg,#lock img')).toHaveCount(0);
@@ -368,13 +368,14 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   for(let i=1;i<widths.length;i++)expect(widths[i]).toBeLessThan(widths[i-1]);
 });
 
-test('swipe between pages, open a project and keep the dock pinned',async({page})=>{
+test('single home page keeps the dock pinned and projects accessible via Selected Work',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');await unlock(page);
   const dock=page.locator('.p-dock'),before=await dock.boundingBox();
   await page.mouse.move(330,340);await page.mouse.down();await page.mouse.move(52,350,{steps:10});await page.mouse.up();
-  await expect(page.locator('.pageDots')).toHaveAccessibleName('Show home screen');
-  await page.locator('.portfolioPage [data-go=bluespecs]').click();
+  await expect(page.locator('.pageDots,.portfolioPage,.homePages')).toHaveCount(0);
+  await page.locator('#launcher [data-go=work]').click();
+  await page.locator('#pane [data-go=bluespecs]').click();
   await expect(page.locator('#pane h1')).toHaveText('Blue Specs');
   await page.locator('#grab').click();
   await expect(page.locator('#pane')).toBeHidden();
@@ -471,6 +472,8 @@ test('lock resists taps and glides from the release point with registered glass'
   await pull(330);
   expect((await lock.boundingBox()).y).toBeCloseTo(-330,0);
   const film=lock.locator('.glassFilm');
+  const frost=lock.locator('time .frostSource');
+  expect(Math.abs((await frost.boundingBox()).y)).toBeLessThan(1);
   expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
   // Sample the actual release animations deterministically, even on slow CI.
   await page.evaluate(()=>window.addEventListener('pointerup',()=>{
@@ -483,6 +486,7 @@ test('lock resists taps and glides from the release point with registered glass'
   expect(y).toBeLessThan(-330);
   expect(y).toBeGreaterThan(-844);
   expect(Math.abs((await film.boundingBox()).y)).toBeLessThan(1);
+  expect(Math.abs((await frost.boundingBox()).y)).toBeLessThan(1);
   await lock.evaluate(n=>n.getAnimations({subtree:true}).forEach(a=>a.play()));
   await expect(page.locator('#unlockSurface')).toHaveCount(0);
   await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
@@ -541,4 +545,31 @@ test('lock resists taps while Satin keeps the Instagram color continuous at diff
     expect(center).toBeGreaterThan(100);
     expect(range).toBeLessThan(10);
   }
+});
+
+test('Rise glass stays registered through reversals and relocking',async({page})=>{
+  await page.setViewportSize({width:402,height:735});
+  await installDeterministicMedia(page);
+  await page.addInitScript(()=>localStorage.setItem('pocketOrder','about,work,calendar,tiktok,instagram,settings,notes,parker,photos,messages,safari,spotify'));
+  await page.goto('/');
+  const face=page.locator('#lock.ready time'),frost=face.locator('.frostSource');
+  await expect(frost).toBeVisible();
+  const start=(await face.boundingBox()).y;
+  const mask=await face.locator('.frostWindow').evaluate(n=>getComputedStyle(n).maskImage);
+  expect(mask).toContain('data:image/png');
+  await page.mouse.move(200,690);await page.mouse.down();
+  for(const dy of [90,182,238,74,0]){
+    await page.mouse.move(200,690-dy,{steps:4});
+    const rect=await frost.boundingBox();
+    expect(Math.abs(rect.y)).toBeLessThan(1);
+    expect(Math.abs(rect.x)).toBeLessThan(1);
+    expect(Math.abs((await face.boundingBox()).y-start+dy)).toBeLessThan(1);
+  }
+  await page.mouse.up();await unlock(page);
+  await page.locator('#launcher [data-go=settings]').click();
+  await page.getByRole('button',{name:'Lock Screen',exact:true}).click();
+  await expect(frost).toBeVisible();
+  expect(Math.abs((await frost.boundingBox()).y)).toBeLessThan(1);
+  await unlock(page);
+  await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
 });

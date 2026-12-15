@@ -4,7 +4,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   document.body.className='pocket-mode';
   const root=document.querySelector('#os');
   root.classList.add('pocket');
-  root.innerHTML=`<div id="stage"><div id="wall" aria-hidden="true"><img class="p-sign" alt="" src="assets/brand/rizvisions-wordmark-black.png"></div><main id="launcher"><div class="p-stack">
+  root.innerHTML=`<div id="stage"><div id="wall" aria-hidden="true"></div><main id="launcher"><div class="p-stack">
     <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Chicago</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"></button></div>
     <div class="p-icons"></div></div>
     <nav class="p-dock" aria-label="Dock"></nav></main></div>
@@ -29,53 +29,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   root.addEventListener('change',e=>{
     if(e.target.dataset.pref)localStorage.setItem(e.target.dataset.pref,e.target.checked?'1':'0');
   });
-  // A second page of project shortcuts shares the same pinned dock.
-  const firstPage=q('.p-stack'),pages=document.createElement('div'),portfolio=document.createElement('section');
-  pages.className='homePages';portfolio.className='portfolioPage';
-  const viewportPages=document.createElement('div');viewportPages.className='pageWindow';
-  firstPage.before(viewportPages);viewportPages.append(pages);pages.append(firstPage,portfolio);
-  const dots=document.createElement('button');dots.className='pageDots';viewportPages.after(dots);
-  portfolio.innerHTML=Object.entries(projects).map(([key,p])=>{
-    const id=key==='parker'?'job':key;
-    names[id]=p.title;
-    return '<button data-go="'+id+'" style="--accent:'+p.color+'"><small>'+esc(p.eyebrow)+'</small><strong>'+esc(p.title)+'</strong><span>'+esc(p.facts[0])+'</span></button>';
-  }).join('');
-  let sheetIndex=0,slideHome;
-  function selectSheet(i){
-    sheetIndex=i;
-    firstPage.inert=!!i;portfolio.inert=!i;
-    pages.style.transform='translateX('+(-100*i)+'%)';
-    dots.setAttribute('aria-label',i?'Show home screen':'Show projects');
-    dots.innerHTML='<i></i><i></i>';dots.children[i].className='current';
-  }
-  selectSheet(0);
-  dots.onclick=()=>selectSheet(1-sheetIndex);
-  pages.onpointerdown=e=>{
-    if(!e.isPrimary||e.target.closest('.widgets'))return;
-    slideHome={id:e.pointerId,x:e.clientX,y:e.clientY};
-  };
-  pages.onpointermove=e=>{
-    const s=slideHome;if(!s||moving?.active||s.id!==e.pointerId)return;
-    const dx=e.clientX-s.x;
-    if(!s.active){
-      if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(e.clientY-s.y))return;
-      if(moving){clearTimeout(moving.timer);moving.cancel=true}
-      s.active=true;pages.setPointerCapture(s.id);pages.style.transition='none';
-    }
-    const x=(dx>0&&!sheetIndex||dx<0&&sheetIndex)?dx*.13:dx;
-    pages.style.transform='translateX('+(x-sheetIndex*pages.clientWidth)+'px)';
-  };
-  pages.onpointerup=pages.onpointercancel=e=>{
-    const s=slideHome;slideHome=null;
-    if(!s?.active)return;
-    pages.style.transition='';
-    const dx=e.clientX-s.x;
-    selectSheet(e.type==='pointerup'&&Math.abs(dx)>54?Number(dx<0):sheetIndex);
-    blockTap=performance.now()+120;
-  };
+  for(const [id,project] of Object.entries(projects))names[id==='parker'?'job':id]=project.title;
   let moving,blockTap=0;
   for(const event of ['selectstart','dragstart','contextmenu'])home.addEventListener(event,e=>e.preventDefault(),true);
   home.addEventListener('pointerdown',e=>{
+    if(e.isPrimary&&!e.button)blockTap=0; // A new press is independent of the preceding drag.
     const node=e.target.closest('.p-icons button,.p-dock button');
     if(!node||moving||!e.isPrimary||e.button)return;
     const m=moving={node,x:e.clientX,y:e.clientY,id:e.pointerId};
@@ -336,7 +294,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     switch(page){
       case 'about':return '<img class="p-eye" src="'+icons.about.icon+'" alt="">'+title('Riz Zaheer')+'<small>Chicago, Illinois</small>'+'<p>I live in Chicago, work at Parker, and take my camera everywhere. I’ve been making things under the name Rizvisions since middle school.</p>'+row('work','Selected Work')+row('photos','Photos')+row('messages','Message Riz');
       case 'work':return title('Selected Work')+Object.entries(projects).map(([id,p])=>row(id==='parker'?'job':id,p.title,p.eyebrow)).join('');
-      case 'settings':return title('Settings')+'<h2>Wallpaper</h2>'+'<div class="p-themes">'+Object.entries(themes).map(([id,[name,color]])=>'<button data-color="'+id+'" aria-pressed="'+(state.wallpaper===id)+'"><span style="background-color:'+color+'"></span>'+name+'</button>').join('')+'</div><div class="prefs"><label>Reduce Motion<input type="checkbox" role="switch" data-pref="quietMotion" '+(reduced.matches?'checked':'')+(systemMotion.matches?' disabled':'')+'></label><label>Rotate Photo Widget<input type="checkbox" role="switch" data-pref="autoPicks" '+(autoPicks()?'checked':'')+'></label><button data-reset>Reset Home Screen Layout</button></div>'+row('about','About Rizvisions');
+      case 'settings':return title('Settings')+'<div class="prefs"><button data-relock><svg aria-hidden="true" width="18" height="21" viewBox="0 0 18 21" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="9" width="14" height="11" rx="3"/><path d="M5 9V6a4 4 0 0 1 8 0v3M9 13v3"/></svg>Lock Screen</button></div>'+'<h2>Wallpaper</h2>'+'<div class="p-themes">'+Object.entries(themes).map(([id,[name,color]])=>'<button data-color="'+id+'" aria-pressed="'+(state.wallpaper===id)+'"><span style="background-color:'+color+'"></span>'+name+'</button>').join('')+'</div><div class="prefs"><label>Reduce Motion<input type="checkbox" role="switch" data-pref="quietMotion" '+(reduced.matches?'checked':'')+(systemMotion.matches?' disabled':'')+'></label><label>Rotate Photo Widget<input type="checkbox" role="switch" data-pref="autoPicks" '+(autoPicks()?'checked':'')+'></label><button data-reset>Reset Home Screen Layout</button></div>'+row('about','About Rizvisions');
       case 'calendar':return calendar();
       case 'notes':return '<input id="findNote" type="search" placeholder="Search notes" aria-label="Search notes">'+renderNotes();
       case 'messages':return renderMessages()
@@ -355,6 +313,30 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
+  // Build one screen-space texture at rest. A lock widget opts in with
+  // data-frost. Its aperture travels with the pane while the texture stays put.
+  function frostWidgets(lock,scene){
+    const sample=document.createElement('canvas');
+    sample.width=Math.ceil(scene.width/8);sample.height=Math.ceil(scene.height/9);
+    const c=sample.getContext('2d');c.imageSmoothingQuality='high';
+    c.drawImage(scene,0,0,sample.width,sample.height);
+    const base=lock.getBoundingClientRect();
+    for(const widget of lock.querySelectorAll('[data-frost]')){
+      let aperture=widget.querySelector(':scope > .frostWindow');
+      if(!aperture){
+        aperture=document.createElement('i');aperture.className='frostWindow';
+        aperture.setAttribute('aria-hidden','true');
+        widget.prepend(aperture);
+        const source=document.createElement('canvas');source.className='frostSource';
+        aperture.append(source);
+      }
+      const source=aperture.firstElementChild,rect=aperture.getBoundingClientRect();
+      source.width=sample.width;source.height=sample.height;
+      source.getContext('2d').drawImage(sample,0,0);
+      Object.assign(source.style,{left:(base.left-rect.left)+'px',top:(base.top-rect.top)+'px',
+        width:scene.width+'px',height:scene.height+'px'});
+    }
+  }
   function makePane(lock){
     if(matchMedia('(prefers-reduced-transparency:reduce)').matches)return;
     const film=document.createElement('div'),canvas=document.createElement('canvas');
@@ -392,7 +374,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const sky=ctx.createLinearGradient(0,0,0,h*.3);
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
       tile(q('.p-clock'),sky,null,26);
-      tile(feature,'#283345',feature.querySelector('img'),26);
+      const photo=feature.querySelector('img');
+      tile(feature,'#283345',photo?.crossOrigin||photo?.src.startsWith('data:')?photo:null,26);
       tile(q('.p-dock'),colors.getPropertyValue('--dock-glass-top'),null,36);
       for(const button of tilesById.values()){
         const art=button.firstElementChild;
@@ -456,6 +439,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         }
       }
       out.putImageData(frame,0,0);
+      frostWidgets(lock,canvas);
+      const time=lock.querySelector('time');
+      paintDial(time,time.getAttribute('aria-label'),canvas);
     }
     render();
     lock.prepend(film);lock.classList.add('reeded');
@@ -470,33 +456,70 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     resize.observe(stage);
     return ()=>resize.disconnect();
   }
-  const lock=document.createElement('button');
-  lock.id='lock';lock.setAttribute('aria-label','Unlock');
-  lock.innerHTML='<i class="veil"></i><span></span><time></time><i class="rim"></i>';
-  function lockTime(){
-    const now=new Date();
-    lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-    const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
-    const time=lock.querySelector('time');
-    if(time.textContent!==digits)time.textContent=digits;
-    time.style.fontSize='min('+(digits.length===5?28:33)+'cqw, 20dvh)';
-  }
-  if(!sessionStorage.getItem('pocket-open')){
+  let lock,relock=false;
+  function mountLock(){
+    lock=document.createElement('button');
+    lock.id='lock';lock.setAttribute('aria-label','Unlock');
+    lock.innerHTML='<i class="veil"></i><span></span><time data-frost></time><i class="rim"></i>';
+    function lockTime(){
+      const now=new Date();
+      lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+      const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
+      const time=lock.querySelector('time');
+      if(time.getAttribute('aria-label')!==digits)paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
+    }
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     const timer=setInterval(lockTime,10000);
     const rim=lock.querySelector('.rim');
-    let drag=null,dist=0,open=false,flight=null,film=null;
+    let drag=null,dist=0,open=false,flight=null,surfaces=[];
+    function captureSurfaces(){
+      surfaces=[...lock.querySelectorAll('.glassFilm,.frostSource')];
+      if(!surfaces.length)surfaces.push(lock.querySelector('.veil'));
+    }
     const translate=d=>'translate3d(0,'+d+'px,0)';
+    let idle,attempt=0,interacted=false;
+    function stopIdle(){interacted=true;clearTimeout(idle)}
+    function nudge(){
+      if(interacted||drag||flight||open||!touch.isConnected||reduced.matches)return;
+      if(document.hidden||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
+      captureSurfaces();
+      const lift=46;
+      const g=1320,frames=[],back=[],radius=[],shine=[];
+      let start=0,height=lift;
+      // Each flight starts at the floor. Gravity is constant, impact loses energy.
+      for(const bounce of [1,.23,.045]){
+        height=lift*bounce;
+        const duration=2*Math.sqrt(2*height/g);
+        for(let j=frames.length?1:0;j<=24;j++){
+          const f=j/24,d=4*height*f*(1-f),offset=start+duration*f;
+          frames.push({transform:translate(-d),offset});back.push({transform:translate(d),offset});
+          radius.push({borderRadius:'0 0 '+d*.64+'px '+d*.64+'px',offset});
+          shine.push({opacity:Math.min(1,d/20),offset});
+        }
+        start+=duration;
+      }
+      for(const list of [frames,back,radius,shine])for(const frame of list)frame.offset/=start;
+      const opts={duration:start*1000,easing:'linear'};
+      const tracks=[lock.animate(frames,opts),...surfaces.map(layer=>layer.animate(back,opts)),lock.animate(radius,opts),rim.animate(shine,opts)];
+      flight=tracks;
+      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+        if(flight!==tracks)return;
+        flight=null;touch.dispatchEvent(new Event('rest'));
+        if(++attempt<2&&!interacted)idle=setTimeout(nudge,7400);
+      },()=>{});
+    }
+    idle=setTimeout(nudge,2600);
     function clearGlass(){
+      stopIdle();
       disposeGlass?.();touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
-      if(queueAfterUnlock&&picks.length){slot=-1;rotate()}
+      if(queueAfterUnlock&&picks.length){queueAfterUnlock=false;slot=-1;rotate()}
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
     function paint(d){
       dist=d;
       lock.style.transform=translate(-d);
-      if(film)film.style.transform=translate(d);
+      for(const layer of surfaces)layer.style.transform=translate(d);
       if(d<90||lock.style.borderBottomLeftRadius!=='48px'){
         const radius=Math.min(48,d*.55)+'px';
         lock.style.borderRadius='0 0 '+radius+' '+radius;
@@ -523,7 +546,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
       const from=dist;
       const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
-      if(film)tracks.push(film.animate([{transform:translate(from)},{transform:translate(target)}],opts));
+      for(const layer of surfaces)tracks.push(layer.animate([{transform:translate(from)},{transform:translate(target)}],opts));
       if(!ok){
         tracks.push(rim.animate([{opacity:rim.style.opacity},{opacity:0}],opts));
         tracks.push(lock.animate([{borderRadius:lock.style.borderRadius},{borderRadius:'0px'}],opts));
@@ -537,11 +560,12 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     touch.onpointerdown=e=>{
       if(open||drag||!e.isPrimary)return;
+      stopIdle();
       if(flight){
         const current=touch.getBoundingClientRect().top-lock.getBoundingClientRect().top;
         flight.forEach(a=>a.cancel());flight=null;paint(Math.max(0,current));
       }
-      film=lock.querySelector('.glassFilm')||lock.querySelector('.veil');
+      captureSurfaces();
       drag={id:e.pointerId,origin:e.clientY+dist,d:dist,h:touch.clientHeight,samples:[[e.timeStamp,dist]]};
       touch.setPointerCapture(e.pointerId);
     };
@@ -565,9 +589,16 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       settle(fraction>=.16&&fraction+Math.max(-.18,Math.min(.19,v*125/drag.h))>=.34,v);
     };
     touch.onpointercancel=touch.onlostpointercapture=e=>{if(e.pointerId===drag?.id)settle(false)};
-    lock.onclick=e=>{if(!open&&!drag&&!flight&&e.detail===0)settle(true)};
+    lock.onclick=e=>{
+      if(open||drag||e.detail!==0)return;
+      stopIdle();
+      if(flight){flight.forEach(a=>a.cancel());flight=null}
+      captureSurfaces();
+      settle(true);
+    };
     touch.waitForRest=()=>drag||flight?new Promise(done=>touch.addEventListener('rest',done,{once:true})):Promise.resolve();
   }
+  if(!sessionStorage.getItem('pocket-open'))mountLock();
   function animate(el,frames,duration=320){
     if(!el||reduced.matches)return;
     return el.animate(frames,{duration,easing:'cubic-bezier(.2,.8,.18,1)'});
@@ -713,7 +744,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       resume.onclick=()=>{
         if(busy)return;
         const r=scene.getBoundingClientRect();
-        hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"],.portfolioPage [data-go="'+id+'"]');
+        hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"]');
         resuming=true;go(id);
         if(item.page==='view'&&item.list.length){list=item.list;index=item.index;go('view')}
         else if(item.page!==id&&(projects[item.page]||names[item.page]||item.page==='job'))go(item.page);
@@ -1026,6 +1057,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   history.replaceState({page,depth,offset,filter},'');
   window.addEventListener('popstate',e=>{
+    if(locked())return;
     const returning=leaving;leaving=false;drag=null;fingers.clear();
     const old=page;
     if(old==='spotify'&&!returning&&!e.state?.page)remember();
@@ -1034,6 +1066,24 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(page==='view'){
       index=Math.min(entry.index||0,list.length-1);
       if(index<0){page='photos';index=0;}
+    }
+    if(relock&&!page){
+      relock=false;sessionStorage.removeItem('pocket-open');
+      feature.querySelector('video')?.pause();
+      resetCard();clearArtwork();stage.getAnimations().forEach(a=>a.cancel());depthEffect(0);
+      pane.hidden=true;pane.inert=true;body.replaceChildren();tint(false);
+      tick();dateLabel();queueAfterUnlock=false;disposeGlass=null;
+      mountLock();
+      const paneLock=lock;
+      paneLock.focus({preventScroll:true});
+      requestAnimationFrame(async()=>{
+        if(!paneLock.isConnected)return;
+        await paneLock.parentElement.waitForRest();
+        if(!paneLock.isConnected)return;
+        try{disposeGlass=makePane(paneLock)}catch{paneLock.classList.remove('reeded')}
+        paneLock.classList.add('ready');
+      });
+      return;
     }
     draw();
     if(page&&old==='view'){
@@ -1061,7 +1111,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   root.addEventListener('click',e=>{
     const b=e.target.closest('button,[data-external]');
-    if(!b||tray.contains(b)||b===dots||b===switchKey||b===lock)return;
+    if(!b||tray.contains(b)||b===switchKey||b===lock)return;
     const d=b.dataset;
     if(!page)origin=b;
 
@@ -1078,7 +1128,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(d.profile!=null){profile=Number(d.profile);draw();return}
     if(d.external)return external(d.external);
     if(d.go||d.app)return go(d.go||d.app);
-    if('reset' in d){layout([...tilesById.keys()]);selectSheet(0);localStorage.removeItem('pocketOrder');pulse();b.animate?.([{opacity:.4},{opacity:1}],260);return}
+    if('relock' in d){relock=true;closeApp();return}
+    if('reset' in d){layout([...tilesById.keys()]);localStorage.removeItem('pocketOrder');pulse();b.animate?.([{opacity:.4},{opacity:1}],260);return}
     if(d.color)return theme(d.color);
     if(d.day||d.month!=null){
       if(d.day)selectedDay=new Date(month.getFullYear(),month.getMonth(),Number(d.day));

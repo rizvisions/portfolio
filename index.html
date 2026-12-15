@@ -23,6 +23,11 @@
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
+:root{--dial-height:min(48dvh,91cqw);--dial-width:78%;--dial-pad:7dvh}
+#firstPaint>time,#os #lock>time{display:block;flex:none;box-sizing:border-box;width:var(--dial-width);height:var(--dial-height);padding:0;opacity:1;margin:1.1dvh 0 0;line-height:0;position:relative}
+#firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
+#firstPaint>span,#os #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
+@media(max-height:490px){#firstPaint>time,#os #lock>time{width:55%;height:46dvh}}
   </style>
   <script>
     if(matchMedia('(max-width:760px),(max-height:520px) and (pointer:coarse)').matches||location.search==='?phone'){
@@ -62,15 +67,103 @@
 <body class="focus-pending">
   <div id="firstPaint" aria-hidden="true"><span></span><time></time></div>
   <script>
+(function(){
+  if(!document.documentElement.dataset.boot)return;
+  // Centerlines, with independent horizontal and vertical metrics. A one
+  // occupies less room, and the colon dots stay circular at every height.
+  const paths=[
+    'M0 27 Q0 0 25 0 T50 27 V273 Q50 300 25 300 T0 273 Z',
+    'M0 24 L25 1 V300',
+    'M0 76 V27 Q0 0 25 0 T50 27 V98 C50 148 0 150 0 206 V299 H52',
+    'M0 82 V27 Q0 0 25 0 T50 27 V121 Q50 148 25 148 H13 M25 148 Q50 148 50 175 V273 Q50 300 25 300 T0 273 V222',
+    'M43 300 V0 H38 L-2 198 H57',
+    'M51 1 H3 L0 161 V146 Q0 119 25 119 T50 146 V273 Q50 300 25 300 T0 273 V222',
+    'M50 76 V27 Q50 0 25 0 T0 27 V273 Q0 300 25 300 T50 273 V169 Q50 142 25 142 T0 169',
+    'M-2 1 H51 V8 L12 300',
+    'M25 142 Q0 142 0 115 V27 Q0 0 25 0 T50 27 V115 Q50 142 25 142 Q50 142 50 169 V273 Q50 300 25 300 T0 273 V169 Q0 142 25 142',
+    'M0 224 V273 Q0 300 25 300 T50 273 V27 Q50 0 25 0 T0 27 V132 Q0 159 25 159 T50 132'
+  ].map(d=>new Path2D(d));
+  window.paintDial=function(time,digits,film){
+    let canvas=time.querySelector(':scope > canvas');
+    if(!canvas){canvas=document.createElement('canvas');time.replaceChildren(canvas)}
+    time.setAttribute('aria-label',digits);
+    canvas.setAttribute('aria-hidden','true');
+    const ratio=Math.min(2.5,devicePixelRatio||1);
+    const w=canvas.width=Math.round(time.clientWidth*ratio),h=canvas.height=Math.round(time.clientHeight*ratio);
+    if(!w||!h)return;
+    const ctx=canvas.getContext('2d'),pad=5*ratio;
+    const thickness=Math.min(.053*w*(digits.length===5?.85:1),h*.067);
+    const colon=thickness*1.33,gap=thickness*1.12;
+    const widths=[...digits].map(c=>c===':'?0:c==='1'?.53:1);
+    const available=w-2*pad-gap*(digits.length-1)-colon-(digits.length-1)*thickness;
+    const units=widths.reduce((a,b)=>a+b);
+    const space=Math.min(available/units,w*(digits.length===5?.23:.213));
+    const mask=new Path2D(),dots=new Path2D();
+    let x=pad+(available-space*units)/2;
+    [...digits].forEach((c,i)=>{
+      if(c===':'){
+        for(const y of [.295,.705]){
+          dots.moveTo(x+colon,h*y);dots.arc(x+colon/2,h*y,colon/2,0,2*Math.PI);
+        }
+        x+=colon+gap;
+      }else{
+        const m=new DOMMatrix([space/50,0,0,(h-2*pad-thickness)/300,x+thickness/2,pad+thickness/2]);
+        if('147'.includes(c))m.d=(h-2*pad-thickness*.5-1*ratio)/300;
+        mask.addPath(paths[+c],m);
+        x+=space*widths[i]+thickness+gap;
+      }
+    });
+    const stencil=document.createElement('canvas');stencil.width=w;stencil.height=h;
+    const s=stencil.getContext('2d');
+    s.lineWidth=thickness;s.lineJoin='round';s.stroke(mask);s.fill(dots);
+    ctx.shadowColor='rgba(5,13,30,.32)';ctx.shadowBlur=ratio*4;ctx.shadowOffsetY=ratio*2;
+    ctx.drawImage(stencil,0,0);ctx.shadowColor='transparent';
+    const glass=document.createElement('canvas');glass.width=w;glass.height=h;
+    const g=glass.getContext('2d');
+    if(film){
+      // Keep the bevel and tint on the moving face. Only the silhouette
+      // clips the stationary frost layer, even as the minute changes.
+      ctx.globalCompositeOperation='destination-out';
+      ctx.drawImage(stencil,0,0);
+      ctx.globalCompositeOperation='source-over';
+      const maskURL='url("'+stencil.toDataURL()+'")';
+      const aperture=time.querySelector('.frostWindow');
+      aperture.style.webkitMaskImage=maskURL;
+      aperture.style.maskImage=maskURL;
+    }else{
+      g.fillStyle='#526483';g.fillRect(0,0,w,h);
+    }
+    const tint=g.createLinearGradient(0,0,0,h);
+    const light=.37;
+    tint.addColorStop(0,'rgba(251,253,255,'+(light+.12)+')');
+    tint.addColorStop(.36,'rgba(243,249,255,'+light+')');
+    tint.addColorStop(.68,'#69778e60');
+    tint.addColorStop(1,'#64769159');
+    g.fillStyle=tint;g.fillRect(0,0,w,h);
+    // Inner edge light is cut from the silhouette, including counters and dots.
+    function bevel(dx,dy,color,blur){
+
+      const b=document.createElement('canvas');b.width=w;b.height=h;
+      const edge=b.getContext('2d');
+      edge.fillStyle=color;edge.fillRect(0,0,w,h);
+      edge.globalCompositeOperation='destination-out';edge.drawImage(stencil,dx*ratio,dy*ratio);
+      g.shadowColor=color;g.shadowBlur=blur*ratio;g.drawImage(b,0,0);g.shadowColor='transparent';
+    }
+    bevel(-.55,-.85,'rgba(18,27,47,.45)',2);
+    bevel(.55,.95,'rgba(255,255,255,.88)',1.8);
+    g.globalCompositeOperation='destination-in';g.drawImage(stencil,0,0);
+    ctx.drawImage(glass,0,0);
+  };
+})();
     if(document.documentElement.dataset.boot==='lock'){
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
       node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
       time.textContent=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
-      time.style.fontSize='min('+(time.textContent.length===5?28:33)+'cqw,20dvh)';
+      paintDial(time,time.textContent);
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=os261214u">
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=rise01">
 
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
   <div id="os" class="os" data-wallpaper="grid">
@@ -354,7 +447,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=os261214u"></script>
+  <script src="phone.js?v=rise01"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
