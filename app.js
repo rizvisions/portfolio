@@ -23,10 +23,7 @@
   const controlCenterButton = $("#controlCenterButton");
   const notificationCenter = $("#notificationCenter");
   const clockButton = $("#clockButton");
-  const spotlightButton = $("#spotlightButton");
-  const spotlightBackdrop = $("#spotlightBackdrop");
-  const spotlightInput = $("#spotlightInput");
-  const spotlightResults = $("#spotlightResults");
+
   const volumeSlider = $("#volumeSlider");
   const ccFocus = $("#ccFocus");
   const focusIntro = $("#focusIntro");
@@ -92,7 +89,7 @@
     instagram: { label: "Instagram", app: "instagram", icon: "assets/icons/macos/instagram.png?v=106" },
     safari: { label: "Safari", app: "safari", icon: "assets/icons/macos/safari.png?v=106" },
     parker: { label: "Parker", app: "parker", icon: "assets/icons/macos/parker.png?v=106" },
-    calendar: { label: "Calendar", app: "calendar", icon: "", calendar: true },
+    tiktok: { label:"TikTok", app:"tiktok", icon:window.tiktokIcon },
     notes: { label: "Notes", app: "notes", icon: "assets/icons/macos/notes.png?v=106" },
     terminal: { label: "Terminal", app: "terminal", icon: "assets/icons/macos/terminal.png?v=106" },
     spotify: { label: "Spotify", app: "spotify", icon: "assets/icons/macos/spotify.png?v=106" },
@@ -124,8 +121,7 @@
   let activeWindow = null;
   let selectedPhotoId = null;
   let contextPhotoId = null;
-  let spotlightMatches = [];
-  let spotlightIndex = 0;
+
   let toastTimer = null;
   let audioContext = null;
 
@@ -145,30 +141,18 @@
     messages: { name: "Messages", title: "Messages", size: [920, 620], min: [700, 480], render: renderMessages },
     instagram: { name: "Instagram", title: "Instagram", size: [680, 580], min: [540, 440], render: renderInstagram },
     safari: { name: "Safari", title: "Rizvisions — Safari", size: [1050, 680], min: [720, 500], render: renderSafari },
-    parker: { name: "Parker", title: "Parker", size: [1040, 680], min: [720, 500], render: renderParker },
+
     spotify: { name: "Spotify", title: "Spotify", size: [800, 650], min: [620, 470], render: renderSpotify },
-    calendar: { name: "Calendar", title: "Calendar", size: [980, 680], min: [700, 500], render: renderCalendar },
+
     notes: { name: "Notes", title: "Notes", size: [1060, 680], min: [760, 500], render: renderNotes },
     terminal: { name: "Terminal", title: "riz — zsh", size: [780, 520], min: [580, 400], render: renderTerminal },
     trash: { name: "Finder", title: "Trash", size: [720, 500], min: [560, 400], render: renderTrash }
   };
 
   const appIconMap = Object.fromEntries(Object.entries(DOCK_CATALOG).map(([key, item]) => [item.app, item.icon || "assets/icons/macos/document.png?v=106"]));
-  Object.assign(appIconMap, { work: "assets/icons/macos/finder.png?v=106", media: "assets/icons/macos/photos.png?v=106", calendar: "assets/icons/macos/document.png?v=106" });
+  Object.assign(appIconMap, { work: "assets/icons/macos/finder.png?v=106", media: "assets/icons/macos/photos.png?v=106" });
 
-  const spotlightItems = [
-    ["About Riz", "Riz Zaheer · Chicago · internet home", "about bio riz zaheer", "about"],
-    ["Selected Work", "Parker, Blue Specs, Whop, Windsurf", "finder work portfolio projects", "work"],
-    ["Photos", "Photography and visual archive", "photos camera media gallery", "photos"],
-    ["Parker", "AI creative strategy", "parker ecommerce ai work", "parker"],
-    ["Safari", "Browse Rizvisions links", "web browser links", "safari"],
-    ["Instagram", "Choose a profile", "social instagram", "instagram"],
-    ["Spotify", "Rizvisions playlist", "music playlist", "spotify"],
-    ["Calendar", "Today and the month at a glance", "calendar dates", "calendar"],
-    ["Notes", "Rizvisions notes and scratchpad", "notes writing", "notes"],
-    ["Terminal", "A tiny command line", "terminal zsh command", "terminal"],
-    ["System Settings", "Appearance and desktop preferences", "settings appearance wallpaper", "settings"]
-  ].map(([title, subtitle, keywords, app]) => ({ title, subtitle, keywords, icon: appIconMap[app], run: () => openApp(app) }));
+
 
   function loadState() {
     try {
@@ -213,6 +197,7 @@
   function normalizeDock(keys) {
     const middle = [];
     (Array.isArray(keys) ? keys : DEFAULT_DOCK).forEach((key) => {
+      if(key==="calendar")key="tiktok";
       if (!DOCK_CATALOG[key] || key === "finder" || key === "trash" || middle.includes(key)) return;
       middle.push(key);
     });
@@ -233,7 +218,8 @@
       const oscillator = audioContext.createOscillator();
       const gain = audioContext.createGain();
       oscillator.type = "sine";
-      oscillator.frequency.value = kind === "open" ? 500 : kind === "close" ? 270 : 390;
+      oscillator.frequency.value = kind === "enter" ? 622 : kind === "open" ? 500 : kind === "close" ? 270 : 390;
+      if(kind==="enter")oscillator.frequency.exponentialRampToValueAtTime(830,audioContext.currentTime+.08);
       gain.gain.setValueAtTime(0.0001, audioContext.currentTime);
       gain.gain.exponentialRampToValueAtTime(Math.max(0.004, Number(state.volume) / 100 * 0.025), audioContext.currentTime + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.09);
@@ -245,7 +231,12 @@
   function setWallpaper(name, persist = true) {
     const allowed = ["grid", "dark", "maroon", "forest"];
     state.wallpaper = allowed.includes(name) ? name : "grid";
-    os.dataset.wallpaper = state.wallpaper;
+    const apply=()=>{
+      os.dataset.wallpaper=state.wallpaper;
+      for(const choice of $$('[data-settings-wallpaper]'))choice.setAttribute('aria-pressed',choice.dataset.settingsWallpaper===state.wallpaper);
+    };
+    if(persist && !mobile && document.startViewTransition && !quiet())document.startViewTransition(apply);
+    else apply();
     $$('[data-check]').forEach((node) => { node.textContent = node.dataset.check === state.wallpaper ? "✓" : ""; });
     if (persist) saveState();
   }
@@ -529,7 +520,7 @@
     if (!definition) return null;
     const fragment = windowTemplate.content.cloneNode(true);
     const win = $(".mac-window", fragment);
-    win.dataset.appWindow = appId;win.dataset.space=String(space);
+    win.dataset.appWindow = appId;
     win.dataset.appName = definition.name || definition.title;
     win.setAttribute("aria-label", definition.title);
     $(".window-title", win).textContent = definition.title;
@@ -544,6 +535,8 @@
 
   function openApp(appId) {
     closeMenus();
+    if(appId==='tiktok')return window.open('https://www.tiktok.com/@riz.com','_blank','noopener,noreferrer');
+    if(appId==='parker')return openProject('parker');
     let win = windowsRoot.querySelector(`[data-app-window="${CSS.escape(appId)}"]`);
     if (!win) win = createWindow(appId);
     if (!win) return null;
@@ -553,10 +546,15 @@
 
   function openProject(projectId) {
     const project = projectDefinitions[projectId]; if (!project) return null;
-    const appId = `project-${projectId}`;
-    let win = windowsRoot.querySelector(`[data-app-window="${CSS.escape(appId)}"]`);
-    if (!win) win = createWindow(appId, { name:"Finder", title:project.title, size:[980,650], min:[660,440], render:() => renderProject(project, projectId) });
-    reveal(win); focusWindow(win); playSound("open");
+    const win=openApp('work');
+    const body=$('.window-body',win);
+    body.innerHTML=renderProject(project,projectId);
+
+    $('[data-back-work]',body).onclick=()=>{
+      body.innerHTML=renderFinder();
+      wireFinderApp(win);
+    };
+
     return win;
   }
 
@@ -700,7 +698,7 @@
   }
 
   function saveWindowRect(win) {
-    if (!win || win.hidden || win.classList.contains("maximized") || win.classList.contains("war-immersive")) return;
+    if (!win || win.hidden || win.classList.contains("maximized")) return;
     const appId = win.dataset.appWindow;
     state.windows[appId] = { left:win.offsetLeft, top:win.offsetTop, width:win.offsetWidth, height:win.offsetHeight };
     saveState();
@@ -709,7 +707,7 @@
   function closeWindow(win = activeWindow) {
     if (!win) return;
     if (win._fullscreenChangeHandler) document.removeEventListener("fullscreenchange", win._fullscreenChangeHandler);
-    saveWindowRect(win); win._terminalDispose?.(); win.remove(); playSound("close");
+    saveWindowRect(win);  win.remove(); playSound("close");
     activeWindow = $$(".mac-window:not([hidden])", windowsRoot).sort((a,b) => Number(a.style.zIndex)-Number(b.style.zIndex)).pop() || null;
     if (activeWindow) focusWindow(activeWindow); else activeAppName.textContent = "Rizvisions";
     renderDock();
@@ -725,14 +723,14 @@
   }
   function reveal(win){
     const wasHidden=win.hidden;
-    win.dataset.space=String(space);delete win.dataset.parked;
+
     if(win._flight)win._flight.onfinish=null;
     win._flight?.cancel();win._flight=null;win.hidden=false;win.inert=false;
     if(wasHidden&&!quiet())win._flight=win.animate([dockFrame(win),{transform:'none',opacity:1}],{duration:290,easing:'cubic-bezier(.2,.8,.25,1)'});
   }
   function minimizeWindow(win = activeWindow) {
     if(!win||win.hidden||win.inert)return;
-    win._terminalReturnDesktop?.();saveWindowRect(win);win._flight?.cancel();win.inert=true;
+    saveWindowRect(win);win._flight?.cancel();win.inert=true;
     const finish=()=>{
       if(!win.isConnected)return;
       win.hidden=true;win.inert=false;win._flight=null;
@@ -761,12 +759,12 @@
 
   function wireWindow(win, definition) {
     win.addEventListener('dblclick',event=>{
-      if(definition.lockAspect||win.classList.contains('war-immersive')||event.target.closest('button,input,textarea,a,[contenteditable],[data-resize]'))return;
+      if(definition.lockAspect||event.target.closest('button,input,textarea,a,[contenteditable],[data-resize]'))return;
       if(event.clientY-win.getBoundingClientRect().top<=50)zoomWindow(win);
     });
     win.addEventListener("pointerdown", (event) => {
       focusWindow(win);
-      if (event.defaultPrevented || win.classList.contains("maximized") || win.classList.contains("war-immersive")) return;
+      if (event.defaultPrevented || win.classList.contains("maximized")) return;
       const rect = win.getBoundingClientRect();
       const inTopBand = event.clientY >= rect.top && event.clientY <= rect.top + 56;
       const isControl = event.target.closest?.("button,input,textarea,a,iframe,[contenteditable='true']");
@@ -796,7 +794,7 @@
       document.addEventListener("fullscreenchange", win._fullscreenChangeHandler);
     }
     $(".drag-handle", win).addEventListener("pointerdown", (event) => beginWindowDrag(event, win));
-    $$(".finder-toolbar,.photos-topbar,.photos-viewer-toolbar,.chat-header,.safari-toolbar,.notes-browser-toolbar,.notes-editor-toolbar,.calendar-toolbar", win)
+    $$(".project-nav,.finder-toolbar,.photos-topbar,.photos-viewer-toolbar,.chat-header,.safari-toolbar,.notes-browser-toolbar,.notes-editor-toolbar,.calendar-toolbar", win)
       .forEach((surface) => surface.addEventListener("pointerdown", (event) => beginWindowDrag(event, win)));
     $$("[data-resize]", win).forEach((handle) => handle.addEventListener("pointerdown", (event) => beginWindowResize(event, win, handle.dataset.resize, definition)));
   }
@@ -892,13 +890,9 @@
         const id=win.dataset.appWindow; return id===item.app || (item.app==="work" && id.startsWith("project-"));
       });
       button.classList.toggle("running", running);
-      if (item.calendar) {
-        const now = new Date();
-        button.classList.add("dock-calendar");
-        button.innerHTML = `<span class="calendar-icon"><span class="calendar-weekday">${now.toLocaleDateString("en-US", { weekday:"short" }).toUpperCase()}</span><span class="calendar-day">${now.getDate()}</span></span><span class="running-dot"></span>`;
-      } else {
+
         button.innerHTML = `<img src="${item.icon}" alt="">${item.badge ? `<span class="notification-badge dock-badge">${item.badge}</span>` : ""}<span class="running-dot"></span>`;
-      }
+
       button.addEventListener("click", (event) => {
         event.stopPropagation();closeMenus();
         if (button._suppressClick) return;
@@ -1017,30 +1011,20 @@
   function toggleMenu(trigger) { const menu=$(`#${trigger.dataset.menu}`); const open=menu?.classList.contains("open"); closeMenus(); if(menu&&!open){menu.classList.add("open");trigger.classList.add("open");} }
   function positionPopover(node,x,y){node.style.left=`${Math.min(x,window.innerWidth-node.offsetWidth-12)}px`;node.style.top=`${Math.min(y,window.innerHeight-node.offsetHeight-12)}px`;}
 
-  function openSpotlight(){closeMenus();spotlightBackdrop.classList.add("open");spotlightBackdrop.setAttribute("aria-hidden","false");spotlightInput.value="";renderSpotlightResults("");requestAnimationFrame(()=>spotlightInput.focus());}
-  function closeSpotlight(){spotlightBackdrop.classList.remove("open");spotlightBackdrop.setAttribute("aria-hidden","true");spotlightInput.blur();}
-  function renderSpotlightResults(query){const q=query.trim().toLowerCase();spotlightMatches=spotlightItems.filter((item)=>!q||`${item.title} ${item.subtitle} ${item.keywords}`.toLowerCase().includes(q)).slice(0,9);spotlightIndex=Math.min(spotlightIndex,Math.max(0,spotlightMatches.length-1));spotlightResults.innerHTML=spotlightMatches.length?spotlightMatches.map((item,index)=>`<button class="spotlight-result ${index===spotlightIndex?"active":""}" data-spotlight-index="${index}"><img src="${item.icon}" alt=""><span><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.subtitle)}</small></span><em>↵</em></button>`).join(""):`<div class="spotlight-empty">No results for “${escapeHtml(query)}”</div>`;$$('[data-spotlight-index]',spotlightResults).forEach((button)=>button.addEventListener("click",()=>runSpotlight(Number(button.dataset.spotlightIndex))));}
-  function runSpotlight(index){const item=spotlightMatches[index];if(!item)return;closeSpotlight();item.run();}
-
-  function renderMiniCalendar(date) {
-    const root=$("#ncMiniGrid");if(!root)return;const year=date.getFullYear(),month=date.getMonth(),first=new Date(year,month,1),days=new Date(year,month+1,0).getDate();
-    root.innerHTML=[...['S','M','T','W','T','F','S'].map((label)=>`<b>${label}</b>`),...Array(first.getDay()).fill("<span></span>"),...Array.from({length:days},(_,i)=>`<span class="${i+1===date.getDate()?"today":""}">${i+1}</span>`)].join("");
-  }
 
   function updateClockAndCalendar(){
     const now=new Date();
-    const chicagoDateTime=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(now).replace(",","");
-    $("#clock").textContent=chicagoDateTime;
-    const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}).formatToParts(now);
+    const localDateTime=new Intl.DateTimeFormat("en-US",{weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}).format(now).replace(",","");
+    $("#clock").textContent=localDateTime;
+    const parts=new Intl.DateTimeFormat("en-US",{weekday:"long",day:"numeric",month:"long",year:"numeric",hour:"numeric",minute:"2-digit"}).formatToParts(now);
     const get=(type,fallback)=>parts.find((part)=>part.type===type)?.value||fallback;
     const weekday=get("weekday","Thursday"), day=get("day","6"), month=get("month","August"), year=get("year","2026");
     if($("#ncWeekday")) $("#ncWeekday").textContent=weekday;
     if($("#ncDay")) $("#ncDay").textContent=day;
     if($("#ncMonth")) $("#ncMonth").textContent=`${month} ${year}`;
-    if($("#ncLargeTime")) $("#ncLargeTime").textContent=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",hour:"numeric",minute:"2-digit"}).format(now);
+    if($("#ncLargeTime")) $("#ncLargeTime").textContent=new Intl.DateTimeFormat("en-US",{hour:"numeric",minute:"2-digit"}).format(now);
     if($("#ncGreeting")) $("#ncGreeting").textContent=greetingForNow();
-    $$(".calendar-icon .calendar-weekday").forEach((node)=>node.textContent=now.toLocaleDateString("en-US",{weekday:"short"}).toUpperCase());
-    $$(".calendar-icon .calendar-day").forEach((node)=>node.textContent=String(now.getDate()));
+
   }
 
   function weatherLabel(code){if(code===0)return{label:"Clear"};if([1,2].includes(code))return{label:"Mostly clear"};if(code===3)return{label:"Cloudy"};if([51,53,55,61,63,65,80,81,82].includes(code))return{label:"Rain"};if([71,73,75,85,86].includes(code))return{label:"Snow"};if([95,96,99].includes(code))return{label:"Storms"};return{label:"Chicago"};}
@@ -1050,32 +1034,31 @@
     if (appId === "terminal") wireTerminal(win);
     if (appId === "messages") wireMessages(win);
     if (appId === "work") wireFinderApp(win);
+    if(appId==='safari'){
+      const filter=$('[data-filter-links]',win);
+      filter.oninput=()=>{
+        const cards=$$('.safari-favorites button',win);
+        for(const card of cards)card.hidden=!card.textContent.toLowerCase().includes(filter.value.trim().toLowerCase());
+        $('[data-no-links]',win).hidden=cards.some(c=>!c.hidden);
+      };
+    }
     if (appId === "notes") wireNotesApp(win);
     if (appId === "photos") wirePhotosApp(win);
-    if (appId.startsWith("project-")) {
-      const projectId = appId.replace("project-", "");
-      $$('[data-project-media-index]', win).forEach((button) => button.addEventListener("dblclick", () => {
-        const media = (CONTENT.projectMedia?.[projectId] || [])[Number(button.dataset.projectMediaIndex)];
-        if (media) openMediaFile(media);
-      }));
-    }
+
     if (appId === "settings") {
       $$('[data-settings-wallpaper]', win).forEach((button) => button.addEventListener("click", () => setWallpaper(button.dataset.settingsWallpaper)));
-      $("[data-settings-reset]", win)?.addEventListener("click", resetLayout);
+
     }
   }
 
   function wireFinderApp(win) {
     $$('[data-finder-view]', win).forEach((button) => button.addEventListener("click", () => {
       const view = button.dataset.finderView || "recents";
-      win.dataset.finderView = view;
+      
       $(".window-body", win).innerHTML = renderFinder(view);
       wireAppSpecific(win, "work");
     }));
-    $$('[data-finder-media-id]', win).forEach((button) => button.addEventListener("dblclick", () => {
-      const media = (CONTENT.allMedia || []).find((item) => item.id === button.dataset.finderMediaId);
-      if (media) openMediaFile(media);
-    }));
+
   }
 
   function notePlainText(html) {
@@ -1475,14 +1458,7 @@
       color: project.color,
       timestamp: 0
     }));
-    const mediaEntries = [...(CONTENT.allMedia || [])].map((media) => ({
-      kind: "media",
-      id: media.id,
-      label: media.displayName || media.filename || "Untitled",
-      media,
-      timestamp: mediaTimestamp(media)
-    })).sort((a, b) => b.timestamp - a.timestamp);
-    return [...mediaEntries, ...projectEntries];
+    return projectEntries;
   }
 
   function renderFinder(view = "recents") {
@@ -1497,24 +1473,23 @@
       ["instagram","Instagram","assets/icons/macos/instagram.png?v=106"],
       ["safari","Safari","assets/icons/macos/safari.png?v=106"],
       ["parker","Parker","assets/icons/macos/parker.png?v=106"],
-      ["calendar","Calendar",null],
+      ["tiktok","TikTok",window.tiktokIcon],
       ["notes","Notes","assets/icons/macos/notes.png?v=106"],
       ["terminal","Terminal","assets/icons/macos/terminal.png?v=106"],
       ["spotify","Spotify","assets/icons/macos/spotify.png?v=106"]
     ];
     const recentGrid = recents.map((entry, index) => {
       if (entry.kind === "project") return `<button class="file-item" data-project="${entry.id}"><span class="finder-folder"><img src="assets/icons/macos/folder.png?v=106" alt=""><i style="--tag:${entry.color}"></i></span><span class="file-name">${escapeHtml(entry.label)}</span></button>`;
-      const media = entry.media;
-      return `<button class="file-item finder-media-item" data-finder-media-id="${escapeHtml(media.id)}">${renderMediaThumbnail(media)}<span class="file-name">${escapeHtml(entry.label)}</span></button>`;
+
     }).join("");
-    const appsGrid = applications.map(([app,label,icon]) => `<button class="file-item application-item" data-app="${app}">${app === "calendar" ? `<span class="calendar-icon finder-calendar"><span class="calendar-weekday">${new Date().toLocaleDateString("en-US",{weekday:"short"}).toUpperCase()}</span><span class="calendar-day">${new Date().getDate()}</span></span>` : `<img src="${icon}" alt="">`}<span class="file-name">${label}</span></button>`).join("");
+    const appsGrid = applications.map(([app,label,icon]) => `<button class="file-item application-item" ${app==="work" ? 'data-finder-view="recents"' : `data-app="${app}"`}><img src="${icon}" alt=""><span class="file-name">${label}</span></button>`).join("");
     const itemCount = isApps ? applications.length : recents.length;
-    return `<div class="finder-shell"><aside class="finder-sidebar"><div class="sidebar-section"><button class="sidebar-row ${!isApps ? "active" : ""}" data-finder-view="recents"><span class="sidebar-glyph finder-clock-glyph">◷</span>Recents</button><button class="sidebar-row ${isApps ? "active" : ""}" data-finder-view="applications"><span class="sidebar-glyph">A</span>Applications</button></div></aside><main class="finder-main"><div class="finder-toolbar"><button class="toolbar-button" aria-label="Back">‹</button><button class="toolbar-button" aria-label="Forward">›</button><strong class="finder-title-inline">${isApps ? "Applications" : "Recents"}</strong><span class="toolbar-spacer"></span><button class="toolbar-button" aria-label="Icon view">▦</button><input class="search-field" placeholder="Search"></div><div class="finder-content"><div class="finder-grid ${isApps ? "finder-applications-grid" : ""}">${isApps ? appsGrid : recentGrid}</div></div><div class="finder-statusbar">${itemCount} ${itemCount === 1 ? "item" : "items"} · Rizvisions</div></main></div>`;
+    return `<div class="finder-shell"><aside class="finder-sidebar"><div class="sidebar-section"><button class="sidebar-row ${!isApps ? "active" : ""}" data-finder-view="recents"><span class="sidebar-glyph finder-clock-glyph">▦</span>Selected Work</button><button class="sidebar-row ${isApps ? "active" : ""}" data-finder-view="applications"><span class="sidebar-glyph">A</span>Applications</button></div></aside><main class="finder-main"><div class="finder-toolbar"><strong class="finder-title-inline">${isApps ? "Applications" : "Selected Work"}</strong></div><div class="finder-content"><div class="finder-grid ${isApps ? "finder-applications-grid" : ""}">${isApps ? appsGrid : recentGrid}</div></div><div class="finder-statusbar">${itemCount} ${itemCount === 1 ? "item" : "items"} · Rizvisions</div></main></div>`;
   }
 
   function renderAbout(){return `<div class="about-app"><aside class="about-rail"><img class="about-eye" src="assets/icons/macos/rizvisions.png?v=106" alt=""><span>RIZVISIONS</span><nav><button class="active">Overview</button><button data-app="work">Work</button><button data-app="photos">Photos</button></nav></aside><main class="about-content"><header><span class="eyebrow">RIZ ZAHEER</span><h1>I build things on the internet and document the rest.</h1><p>Creator and operator in Chicago. I work at Parker, make photos and videos, and have used Rizvisions as a creative identity since middle school.</p></header><section class="about-stats"><div><small>Currently</small><strong>Parker</strong><button data-app="parker">Open app</button></div><div><small>Based</small><strong>Chicago</strong><span>Gold Coast / Oak Brook orbit</span></div><div><small>Internet</small><strong>30M+</strong><span>lifetime short-form views</span></div></section><section class="about-links"><button data-external="https://www.linkedin.com/in/riz-zaheer/">LinkedIn ↗</button><button data-app="instagram">Instagram</button><button data-external="https://x.com/rizvisions">X ↗</button><button data-app="spotify">Spotify</button></section><section class="about-now"><div><small>What this site is</small><p>A catch-all for work, personal stuff, photography, old businesses, current obsessions, and whatever else becomes part of my life.</p></div><div class="about-quote">“Permanent internet home” &gt; polished corporate portfolio.</div></section></main></div>`;}
 
-  function renderSettings(){return `<div class="settings-shell"><aside class="settings-sidebar"><input class="settings-search" placeholder="Search"><div class="settings-profile-mini"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions</strong><small>Desktop preferences</small></span></div><div class="settings-list"><div class="settings-row active"><span class="settings-row-icon">◐</span>Appearance</div><div class="settings-row"><span class="settings-row-icon">⌘</span>Desktop & Dock</div><div class="settings-row"><span class="settings-row-icon">♪</span>Sound</div><div class="settings-row"><span class="settings-row-icon">◉</span>About</div></div></aside><main class="settings-main"><h1>Appearance</h1><section class="settings-card"><h2>Wallpaper</h2><p>Choose the grid appearance used across the desktop and interface.</p><div class="settings-theme-grid">${[["grid","Light"],["dark","Dark"],["maroon","Maroon"],["forest","Forest"]].map(([id,label])=>`<button data-settings-wallpaper="${id}" class="theme-choice ${id}"><span></span><strong>${label}</strong></button>`).join("")}</div></section><section class="settings-card"><h2>Desktop & Dock</h2><div class="settings-info-row"><span><strong>Customize the Dock naturally</strong><small>Drag an app from the desktop onto the Dock. Drag Dock apps left or right to reorder, or drag one away to remove it.</small></span></div><button class="mac-button" data-settings-reset>Restore Desktop Layout</button></section><section class="settings-card"><h2>About this build</h2><div class="settings-info-row"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions OS 10.10</strong><small>A personal website pretending to be a Mac.</small></span></div></section></main></div>`;}
+  function renderSettings(){return `<div class="settings-shell"><aside class="settings-sidebar"><div class="settings-profile-mini"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions</strong><small>Desktop preferences</small></span></div><div class="settings-list"><div class="settings-row active"><span class="settings-row-icon">◐</span>General</div></div></aside><main class="settings-main"><h1>General</h1><section class="settings-card"><h2>Wallpaper</h2><p>Choose the grid appearance used across the desktop and interface.</p><div class="settings-theme-grid">${[["grid","Light"],["dark","Dark"],["maroon","Maroon"],["forest","Forest"]].map(([id,label])=>`<button aria-pressed="${state.wallpaper===id}" data-settings-wallpaper="${id}" class="theme-choice ${id}"><span></span><strong>${label}</strong></button>`).join("")}</div></section><section class="settings-card"><h2>Desktop & Dock</h2><div class="settings-info-row"><span><strong>Customize the Dock naturally</strong><small>Drag an app from the desktop onto the Dock. Drag Dock apps left or right to reorder, or drag one away to remove it.</small></span></div></section><section class="settings-card"><h2>About this build</h2><div class="settings-info-row"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions OS 10.10</strong><small>A personal website pretending to be a Mac.</small></span></div></section></main></div>`;}
 
   function renderVideoElement(media, { className = "", autoplay = false, muted = true } = {}) {
     const poster = media.poster ? ` poster="${escapeHtml(media.poster)}"` : "";
@@ -1603,7 +1578,7 @@
     if (loading) {
       body = `<div class="photos-loading"><i></i><i></i><i></i><i></i><span>Loading your library…</span></div>`;
     } else if (!photos.length) {
-      body = `<div class="photos-empty"><img src="assets/icons/macos/photos.png?v=106" alt=""><h2>${allPhotos.length ? "No items here yet" : "Your library is empty"}</h2><p>${allPhotos.length ? "Choose another view from the sidebar." : "Upload photos or videos at rizvisions.com/admin."}</p></div>`;
+      body = `<div class="photos-empty"><img src="assets/icons/macos/photos.png?v=106" alt=""><h2>${allPhotos.length ? "No items here yet" : CONTENT.mediaError ? "Photos couldn’t load" : "No photos yet"}</h2><p>${allPhotos.length ? "Choose another view from the sidebar." : CONTENT.mediaError ? '<button class="mac-button" data-action="retry-media">Try again</button>' : "Check back later."}</p></div>`;
     } else {
       const featuredBlock = featured.length ? `<section class="photos-featured-strip"><header><strong>Featured</strong><small>${featured.length}</small></header><div class="photos-featured-track">${featured.map((media) => `<button class="photos-featured-card" data-featured-id="${escapeHtml(media.id)}" style="--media-ratio:${mediaAspectRatio(media, media.type)}">${renderMediaThumbnail(media)}<span>${escapeHtml(media.displayName || media.filename || "Untitled")}</span></button>`).join("")}</div></section>` : "";
       body = `${featuredBlock}<section class="photos-library-feed">${renderChronology(photos, viewMode)}</section>`;
@@ -1651,26 +1626,13 @@
     return `<div class="instagram-shell"><div class="instagram-heading"><img src="assets/icons/macos/instagram.png?v=106" alt="Instagram"><h2>Choose an Instagram</h2><p>Different accounts for different parts of my life.</p></div><div class="account-list">${accounts.map((account)=>`<button type="button" class="account-row" data-external="${account.url}"><span class="account-avatar">${account.initials}</span><span><strong>${account.handle}</strong><small>${account.description}</small></span><span class="chevron">›</span></button>`).join("")}</div></div>`;
   }
 
-  function renderSafari(){return `<div class="safari-shell"><div class="safari-toolbar"><button>‹</button><button>›</button><button>▣</button><div class="safari-address"><span>🔒</span> rizvisions.com</div><button>↗</button><button>＋</button></div><div class="safari-page"><div class="safari-start"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><h1>Start Page</h1><div class="safari-favorites">${[["Parker","assets/icons/macos/parker.png?v=106","https://heyparker.ai/"],["LinkedIn","assets/icons/linkedin.svg?v=1104","https://www.linkedin.com/in/riz-zaheer/"],["Instagram","assets/icons/macos/instagram.png?v=106","https://www.instagram.com/rizvisions/"],["Spotify","assets/icons/macos/spotify.png?v=106","https://open.spotify.com/user/riz002"],["X","assets/icons/x.svg?v=1104","https://x.com/rizvisions"]].map(([label,icon,href])=>`<button data-external="${href}"><span><img src="${icon}" alt=""></span><strong>${label}</strong></button>`).join("")}</div><section class="safari-reading"><div><span>READING LIST</span><strong>The internet home of Riz Zaheer</strong><p>Work, photos, projects, notes, music, and the weird archive still to come.</p></div><button data-app="about">Open About Riz</button></section></div></div></div>`;}
+  function renderSafari(){return `<div class="safari-shell"><div class="safari-toolbar"><input class="safari-address" type="search" data-filter-links placeholder="Filter favorites" aria-label="Filter favorites"></div><div class="safari-page"><div class="safari-start"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><h1>Favorites</h1><p hidden data-no-links>No matching favorites</p><div class="safari-favorites">${[["Parker","assets/icons/macos/parker.png?v=106","https://heyparker.ai/"],["LinkedIn","assets/icons/linkedin.svg?v=1104","https://www.linkedin.com/in/riz-zaheer/"],["Instagram","assets/icons/macos/instagram.png?v=106","https://www.instagram.com/rizvisions/"],["Spotify","assets/icons/macos/spotify.png?v=106","https://open.spotify.com/user/riz002"],["TikTok",window.tiktokIcon,"https://www.tiktok.com/@riz.com"],["X","assets/icons/x.svg?v=1104","https://x.com/rizvisions"]].map(([label,icon,href])=>`<button data-external="${href}"><span><img src="${icon}" alt=""></span><strong>${label}</strong></button>`).join("")}</div><section class="safari-reading"><div><span>READING LIST</span><strong>The internet home of Riz Zaheer</strong><p>Work, photos, projects, notes, music, and the weird archive still to come.</p></div><button data-app="about">Open About Riz</button></section></div></div></div>`;}
 
-  function renderParker(){return `<div class="parker-app"><header class="parker-hero"><img src="assets/icons/macos/parker.png?v=106" alt="Parker"><div><span>CURRENTLY</span><h1>Parker</h1><p>AI creative strategy for ecommerce teams — and the place where most of my work brain lives right now.</p><button class="mac-button primary" data-external="https://heyparker.ai/">Visit heyparker.ai ↗</button></div></header><section class="parker-command"><span>Ask Parker</span><strong>“Cross-reference our reviews with our ad account and find creative angles we haven't tested.”</strong><button data-external="https://heyparker.ai/">→</button></section><section class="parker-grid"><article><span>01</span><h3>Creative intelligence</h3><p>Connect ad performance, customer language, competitors, content, and brand context.</p></article><article><span>02</span><h3>What I do</h3><p>Sales, demos, onboarding, support, customer research, GTM experiments, pricing, and product feedback.</p></article><article><span>03</span><h3>Parker Brain</h3><p>A context layer designed to make AI useful for marketers instead of generic.</p></article></section><footer><button data-project="parker">View my Parker story</button><button data-external="https://heyparker.ai/">Open website ↗</button></footer></div>`;}
+
 
 
   function renderSpotify(){return `<div class="spotify-only"><iframe data-testid="embed-iframe" src="https://open.spotify.com/embed/playlist/76WzEHradeFZfSUMLsxH7I?utm_source=generator&si=565dc6edf9be49a1" width="100%" height="100%" frameborder="0" allowfullscreen allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" title="Rizvisions Spotify playlist"></iframe></div>`;}
 
-  function renderCalendar(){
-    const now = new Date();
-    const year = now.getFullYear(), month = now.getMonth();
-    const monthName = now.toLocaleDateString("en-US", { month:"long", year:"numeric" });
-    const first = new Date(year, month, 1).getDay();
-    const count = new Date(year, month + 1, 0).getDate();
-    const previousCount = new Date(year, month, 0).getDate();
-    const cells = [];
-    for (let i = first - 1; i >= 0; i -= 1) cells.push(`<span class="calendar-cell outside">${previousCount - i}</span>`);
-    for (let day = 1; day <= count; day += 1) cells.push(`<span class="calendar-cell ${day === now.getDate() ? "today" : ""}">${day}</span>`);
-    let nextDay = 1; while (cells.length < 42) cells.push(`<span class="calendar-cell outside">${nextDay++}</span>`);
-    return `<div class="calendar-app"><aside class="calendar-sidebar"><div class="calendar-mini-title"><strong>${monthName}</strong></div><div class="calendar-list-title">On My Mac</div><label class="calendar-list-row"><i class="calendar-dot personal"></i><span>Personal</span></label><label class="calendar-list-row"><i class="calendar-dot work"></i><span>Work</span></label><label class="calendar-list-row"><i class="calendar-dot rizvisions"></i><span>Rizvisions</span></label></aside><main class="calendar-main"><div class="calendar-toolbar"><button class="calendar-today-button">Today</button><div class="calendar-toolbar-spacer"></div><button>‹</button><button>›</button><strong>${monthName}</strong><div class="calendar-toolbar-spacer"></div><button class="active">Month</button></div><div class="calendar-weekdays">${["SUN","MON","TUE","WED","THU","FRI","SAT"].map(day=>`<b>${day}</b>`).join("")}</div><div class="calendar-month-grid">${cells.join("")}</div></main></div>`;
-  }
 
   function renderNotes(){
     const notes = state.noteDocuments || [];
@@ -1696,10 +1658,7 @@
     <div class="terminal-scroll">
       <div class="terminal-welcome"><pre class="terminal-wordmark" aria-label="Rizvisions">${terminalWordmark()}</pre>
       <div class="terminal-intro"><strong>Rizvisions Terminal 10.10</strong><span>Local portfolio archive · ${window.RizvisionsTerminal.topics.length} topics indexed</span><span>Type naturally. Use <b>help</b> for the text bank, or ↑ / ↓ for command history.</span></div>
-      <pre class="terminal-suggestions">Try: “what does Riz do?” / “tell me about Parker”
-     “shall we play a game?”</pre></div>
-      <div class="terminal-link-status" hidden>WOPR // RIZVISIONS CONNECTION <span>ONLINE</span></div>
-      <section class="terminal-war-panel" hidden aria-label="Territory campaign"></section>
+      <pre class="terminal-suggestions">Try “what does Riz do?” or “open work”</pre></div>
       <div class="terminal-history" role="log" aria-live="polite"></div>
     </div>
     <form class="terminal-input-row" data-terminal-form><span class="terminal-prompt">riz@rizvisions ~ %</span><input class="terminal-input" autocomplete="off" spellcheck="false" placeholder="type a question or command" aria-label="Terminal input"></form>
@@ -1707,8 +1666,7 @@
   function renderTrash(){return `<div class="empty-state"><div><img src="assets/icons/macos/trash.png?v=106" alt="Trash"><h2>Trash is Empty</h2><p>Old domains, failed ideas, embarrassing drafts, and abandoned businesses will eventually live here.</p></div></div>`;}
 
   function renderProject(project, projectId) {
-    const media = CONTENT.projectMedia?.[projectId] || [];
-    return `<div class="project-environment"><header class="project-folder-header" style="--project:${project.color}"><div><span>${project.eyebrow}</span><h1>${project.title}</h1><p>${project.description}</p></div><div class="project-facts">${project.facts.map((fact) => `<div>${fact}</div>`).join("")}</div></header><section class="project-assets"><div class="project-assets-heading"><strong>Project Files</strong><small>${media.length} ${media.length === 1 ? "item" : "items"}</small></div>${media.length ? `<div class="project-file-grid">${media.map((item, index) => `<button class="project-media-file" data-project-media-index="${index}" style="--media-ratio:${mediaAspectRatio(item, item.type)}">${renderMediaThumbnail(item)}<span>${escapeHtml(item.displayName || item.filename || "Untitled")}</span></button>`).join("")}</div>` : `<div class="project-empty"><img src="assets/icons/macos/folder.png?v=106" alt=""><strong>This folder is ready for artifacts.</strong><p>Place photos and videos here from Rizvisions Admin.</p></div>`}</section></div>`;
+    return `<div class="project-environment"><nav class="project-nav"><button class="mac-button" data-back-work>‹ Selected Work</button>${projectId==="parker"?'<button class="mac-button" data-external="https://heyparker.ai/">Visit Parker ↗</button>':""}</nav><header class="project-folder-header" style="--project:${project.color}"><div><span>${project.eyebrow}</span><h1>${project.title}</h1><p>${project.description}</p></div><div class="project-facts">${project.facts.map((fact) => `<div>${fact}</div>`).join("")}</div></header></div>`;
   }
 
   function renderMediaViewer(media, type) {
@@ -1794,229 +1752,34 @@
   }
 
   function wireTerminal(win){
-    const input=$(".terminal-input",win),history=$(".terminal-history",win),scroll=$(".terminal-scroll",win),form=$("[data-terminal-form]",win),shell=$(".terminal-shell",win),prompt=$(".terminal-prompt",win),warPanel=$(".terminal-war-panel",win);
-    const session=window.RizvisionsTerminal.createSession();
-    const commands=[];let cursor=0,draft="",animation=0,warState=null,selectedRegion=null,preWarRect=null,editor=null,playing=false,playbackToken=0,playbackTimer=null,finalWar=null,lastResolution=null,lastPlan=null,playbackReturnState=null,currentFrame=null,soundEnabled=true,audio=null,helpOpen=false,musicEnabled=false,musicPlayer=null,movementSource=null,bonusGroup=null,deploymentPulse=null,musicVolume=.65,victoryDismissed=false,victoryPlayed=false;
-    let playbackFrames=[],playbackIndex=0,playbackStage="result",paused=false,playbackSpeed=2400,roundSummary=null;
-    let consoleHeight=160,consoleHidden=false;
-    const getAudio=()=>{const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return null;audio ||= new Audio();if(audio.state==="suspended")audio.resume().catch(()=>{});return audio;};
-    const synthNote=(frequency,duration,gainValue,type="sine")=>{
-      const ctx=getAudio();if(!ctx)return;const o=ctx.createOscillator(),g=ctx.createGain(),filter=ctx.createBiquadFilter(),now=ctx.currentTime;
-      o.type=type;o.frequency.setValueAtTime(frequency,now);filter.type="lowpass";filter.frequency.value=1000;
-      g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(gainValue,now+.04);g.gain.exponentialRampToValueAtTime(.0001,now+duration);
-      o.connect(filter);filter.connect(g);g.connect(ctx.destination);o.start(now);o.stop(now+duration+.02);o.onended=()=>{o.disconnect();filter.disconnect();g.disconnect();};
-    };
-    const tone=type=>{if(!soundEnabled)return;try{const frequencies={queue:620,deploy:330,move:440,attack:170,capture:760,shield:520,strike:90,intercept:900,lock:260,cooldown:570,cancel:140};synthNote(frequencies[type]||400,type==="strike"?.7:.2,.035,type==="strike"?"sawtooth":"sine");}catch{/* Sound is optional. */}};
-    const stopMusic=()=>{musicPlayer?.pause();};
-    const startMusic=()=>{
-      if(!musicEnabled||session.mode!=="war"||!win.classList.contains("war-immersive"))return;
-      musicPlayer ||= new Audio("assets/music/wopr-night-watch.mp3?v=1112");
-      musicPlayer.loop=true;musicPlayer.volume=musicVolume;
-      musicPlayer.play().catch(()=>{musicEnabled=false;renderWar(warState);append("assistant","Music could not start. Click Music to retry.");});
-    };
-    const append=(role,text)=>{
-      const entry=document.createElement("div");entry.className=`terminal-entry ${role}`;
-      const label=document.createElement("span");label.textContent=role==="user"?"❯":"●";
-      const copy=document.createElement("p");copy.textContent=text;entry.append(label,copy);history.append(entry);if(session.mode==="war")history.scrollTop=history.scrollHeight;else scroll.scrollTop=scroll.scrollHeight;return copy;
-    };
-    const stopPlayback=()=>{playbackToken++;clearTimeout(playbackTimer);playing=false;paused=false;input.disabled=false;currentFrame=null;shell.classList.remove("war-launch-active");};
-    win._terminalDispose=()=>{stopPlayback();document.removeEventListener("keydown",immersiveEscape,true);stopMusic();if(musicPlayer)musicPlayer.src="";audio?.close().catch(()=>{});};
-    const expand=()=>{win.classList.add("war-immersive","war-session-window");focusWindow(win);startMusic();};
-    const returnDesktop=()=>{win.classList.remove("war-immersive");stopMusic();input.focus();};
-    win._terminalReturnDesktop=returnDesktop;
-    const faction=who=>({human:"YOU",computer:"WOPR",neutral:"NEUTRAL"}[who]);
-    const orderText=o=>o.type==="deploy"?`Deploy ${o.to} +${o.count}`:o.type==="strike"?`Launch → ${o.to}`:o.type==="shield"?`Shield ${o.to}`:`${o.type==="move"?"Transfer":"Attack"} ${o.from} → ${o.to} · ${o.count}`;
-    const preview=()=>{
-      if(!editor||!warState)return "Select a territory to plan an order.";
-      const source=warState.regions.find(r=>r.id===editor.from),target=warState.regions.find(r=>r.id===editor.to),count=Number(editor.count);
-      if(editor.type==="deploy")return `${warState.reserves} reinforcements remain. Deploy now updates this region immediately. Attacks and transfers still wait for Commit.`;
-      if(editor.type==="strike")return `1 of ${warState.arsenal.human} missiles · 1 action. Target army halved; no capture. DEFCON ${warState.defcon} → ${Math.max(1,warState.defcon-1)}. ${warState.defcon<=2?"THIS LAUNCH ENDS IN MUTUAL DESTRUCTION.":"Another launch from WOPR can lower it further. Interception still escalates."}`;
-      if(editor.type==="shield")return "Uses 1 action. Blocks 1 missile at this territory this round. Shields activate before launches.";
-      if(!source||!target)return "Choose a connected target.";
-      if(!Number.isInteger(count)||count<1||count>source.available)return `Choose 1–${source.available} troops. One stays behind; troops already assigned cannot move again.`;
-      const left=source.armies-source.assigned-count;
-      if(editor.type==="move")return `${source.available} available · ${left} left defending ${source.id}. Arrivals defend immediately but move next round.`;
-      const remaining=Math.max(0,count-Math.round(target.armies*.7)),defenders=Math.max(0,target.armies-Math.round(count*.6)),capture=defenders===0&&remaining>0;
-      return `${source.available} available · ${left} left defending ${source.id}. Estimate: ${capture?`capture with ${remaining} survivors`:`repelled; ${remaining} return, ${Math.max(1,defenders)} defend`}. Based on current board; earlier orders can change this.`;
-    };
-    const editorMarkup=()=>{
-      if(!editor){
-        const r=warState.regions.find(r=>r.id===selectedRegion);
-        if(r?.owner==="human"&&!warState.reserves){const neighbors=r.neighbors.map(id=>warState.regions.find(t=>t.id===id)),hostile=neighbors.some(t=>t.owner!=="human");return `<div class="war-order-editor"><strong>From ${escapeHtml(r.name)}</strong><button type="button" data-war-map-target>${movementSource?"Cancel destination pick":"Pick destination on map"}</button><p>${r.available} available to send; one guard stays. ${hostile?"Choose a destination below, or use Pick destination on map.":"Your neighbors are friendly. Transfer troops toward the frontier; arrivals can attack next round."}</p><div class="war-neighbor-choices">${neighbors.map(t=>`<button type="button" data-war-target="${t.id}" ${r.available?"":"disabled"}>${t.owner==="human"?"Transfer":"Attack"} → ${escapeHtml(t.name)}</button>`).join("")}</div></div>`;}
-        return `<div class="war-order-editor"><strong>${warState.reserves?"1 · Reinforce your regions":"2 · Choose a source"}</strong><p>${warState.reserves?"Click a green region. Choose a troop count and Deploy now. The number on the map changes immediately.":"Click any region to inspect it. Select one of yours to see its destinations. Attacks and transfers stay queued until Commit."}</p></div>`;
+    const input=$('.terminal-input',win), log=$('.terminal-history',win), scroll=$('.terminal-scroll',win);
+    const engine=window.RizvisionsTerminal,session=engine.createSession(),history=[];
+    let index=0,draft='';
+    input.onkeydown=e=>{
+      if(e.key==='Tab'){
+        const match=engine.completions.find(c=>c.startsWith(input.value.toLowerCase()));
+        if(input.value&&match){e.preventDefault();input.value=match}
       }
-      const max=editor.type==="deploy"?warState.reserves:warState.regions.find(r=>r.id===editor.from)?.available||0;
-      return `<div class="war-order-editor"><strong>${escapeHtml(orderText(editor))}</strong>${["deploy","attack","move"].includes(editor.type)?`<label class="war-amount-label">Troops <input data-war-amount type="number" min="1" max="${max}" value="${editor.count}" aria-label="Troops to send"><button type="button" data-war-max>Max</button></label>`:""}<p data-war-preview>${escapeHtml(preview())}</p><button type="button" data-war-queue>${editor.type==="deploy"?"Deploy now":editor.type==="strike"?"Arm & queue launch":"Queue order"}</button><button type="button" class="war-subtle" data-war-cancel-editor>Cancel</button></div>`;
+      if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+      e.preventDefault();
+      if(index===history.length)draft=input.value;
+      index=Math.max(0,Math.min(history.length,index+(e.key==='ArrowUp'?-1:1)));
+      input.value=history[index]??draft;
     };
-    const eventMarkup=()=>{
-      const f=currentFrame;if(!f)return "";const before=playbackStage==="before",names={lock:"PLANS LOCKED",deploy:"REINFORCEMENTS",shield:"SHIELD ACTIVE",move:"TRANSFER",capture:before?"ATTACK IN MOTION":"TERRITORY CAPTURED",attack:before?"ATTACK IN MOTION":"ATTACK REPELLED",strike:before?"MISSILE IN FLIGHT":"MISSILE IMPACT",intercept:before?"MISSILE IN FLIGHT":"MISSILE INTERCEPTED",cancel:"ORDER CANCELLED",cooldown:"TENSION EASES"};
-      const regionName=id=>f.war.regions.find(r=>r.id===id)?.name||id;
-      const copy=before?(f.type==="strike"||f.type==="intercept"?`Launch from ${regionName(f.from)} toward ${regionName(f.to)}. Shields are checked on impact.`:`${faction(f.who)} sends ${f.detail.sent} troops from ${regionName(f.from)} to ${regionName(f.to)}. Watch the highlighted route.`):f.text;
-      return `<section class="war-event-card ${f.who||""} ${["strike","intercept"].includes(f.type)?"nuclear":""}" aria-label="Current action"><small>EVENT ${playbackIndex+1} OF ${playbackFrames.length} · ${before?"MOVING":"RESULT"}</small><h3>${f.who?faction(f.who)+" · ":""}${names[f.type]||"ACTION"}</h3><p>${escapeHtml(copy)}</p>${!before&&f.detail.attackersLost!==undefined?`<div class="war-battle-math"><span>Sent <b>${f.detail.sent}</b></span><span>Attacker losses <b>${f.detail.attackersLost}</b></span><span>Defender losses <b>${f.detail.defendersLost}</b></span></div>`:""}<div class="war-region-changes">${f.changes.map(c=>`<div><strong>${escapeHtml(c.name)}</strong><b>${c.armiesBefore}${before?" before":` → ${c.armiesAfter}`}</b><small>${faction(c.ownerBefore)}${!before&&c.ownerBefore!==c.ownerAfter?` → ${faction(c.ownerAfter)}`:""}</small></div>`).join("")}</div>${f.detail.defconBefore!==undefined?`<p class="war-defcon-change">DEFCON ${f.detail.defconBefore}${before?" before launch":` → ${f.detail.defconAfter}`}</p>`:""}</section>`;
-    };
-    const summaryMarkup=()=>roundSummary?`<section class="war-round-summary"><strong>ROUND ${roundSummary.round} COMPLETE</strong><p>${escapeHtml(roundSummary.text)}</p><button type="button" data-war-replay>Review this round</button></section>`:"";
-    const renderWar=(snapshot)=>{
-      warState=snapshot;if(!snapshot){warPanel.hidden=true;return;}warPanel.hidden=false;
-      const selected=snapshot.regions.find(r=>r.id===selectedRegion),regionBy=id=>snapshot.regions.find(r=>r.id===id),active=currentFrame;
-      const paths=snapshot.regions.flatMap(r=>r.neighbors.filter(n=>r.id<n&&!(r.id==="AL"&&n==="SI")).map(n=>{const t=regionBy(n),connected=selected&&(r.id===selected.id||n===selected.id);return `<line class="${connected?"connected":""}" x1="${r.x}" y1="${r.y}" x2="${t.x}" y2="${t.y}"/>`;})).join("");
-      const al=regionBy("AL"),si=regionBy("SI");
-      const wrapRoute=`<g class="war-wrap-route ${selected&&["AL","SI"].includes(selected.id)?"connected":""}" aria-label="Alaska connects to Siberia across the map edge"><path d="M${al.x} ${al.y} Q45 70 2 ${al.y} M1098 ${si.y} Q980 45 ${si.x} ${si.y}"/><text x="9" y="${al.y-25}">← SI</text><text x="1020" y="${si.y-25}">AL →</text></g>`;
-      const arrow=(o,cls)=>{const a=regionBy(o.from),b=regionBy(o.to);if(!a||!b)return "";const wrap=[o.from,o.to].sort().join("-")==="AL-SI",d=wrap?(o.from==="AL"?`M${al.x} ${al.y} Q45 70 2 ${al.y} M1098 ${si.y} Q980 45 ${si.x} ${si.y}`:`M${si.x} ${si.y} Q980 45 1098 ${si.y} M2 ${al.y} Q45 70 ${al.x} ${al.y}`):`M${a.x} ${a.y} Q${(a.x+b.x)/2} ${Math.min(a.y,b.y)-35} ${b.x} ${b.y}`;return `<path class="war-order-path ${cls}" d="${d}" marker-end="url(#war-arrow)"/>`;};
-      const plannedArrows=!playing?snapshot.queue.filter(o=>o.from).map(o=>arrow(o,"planned")).join(""):"";
-      const editorArrow=!playing&&editor?.from?arrow(editor,"preview"):"";
-      const activeArrow=active?.from?arrow(active,`${active.who} live ${["strike","intercept"].includes(active.type)?"missile":""}`):"";
-      const regions=snapshot.regions.map(r=>`<g class="war-region ${r.owner} ${r.id===selectedRegion?"selected":""} ${editor?.to===r.id?"destination":""} ${selected?.neighbors.includes(r.id)?"adjacent":""} ${active?.to===r.id?"war-impact":""}" data-war-region="${r.id}" data-war-region-group="${r.group}" role="button" tabindex="${playing?-1:0}" aria-label="${r.name}, ${faction(r.owner)}, ${r.armies} armies"><title>${r.name} / ${faction(r.owner)} / ${r.armies} armies</title><path class="war-land" d="${r.path}" fill-rule="evenodd"/><rect class="war-region-badge" x="${r.x-23}" y="${r.y-23}" width="46" height="47" rx="3"/><text class="war-code" x="${r.x}" y="${r.y-7}">${r.id}${r.id==="US"||r.id==="CH"?" *":""}</text><text class="war-armies" x="${r.x}" y="${r.y+15}">${r.armies}</text>${snapshot.queue.some(o=>o.type==="shield"&&o.to===r.id)?`<text class="war-queued-marker" x="${r.x+29}" y="${r.y-12}">S</text>`:snapshot.queue.some(o=>o.type==="strike"&&o.to===r.id)?`<text class="war-queued-marker missile" x="${r.x+29}" y="${r.y-12}">!</text>`:""}${r.deployed&&!playing?`<text class="war-planned-count" x="${r.x}" y="${r.y+32}">+${r.deployed} deployed</text>`:""}</g>`).join("");
-      const deltaFrames=playing&&playbackStage==="result"&&active?active.changes:deploymentPulse?[{id:deploymentPulse.id,armiesBefore:0,armiesAfter:deploymentPulse.count}]:[];
-      const deltaMarkup=deltaFrames.map(c=>{const r=regionBy(c.id),delta=c.armiesAfter-c.armiesBefore;let line=(delta>0?"+":"")+delta+" troops",second="";
-        if(active&&["capture","attack"].includes(active.type)){if(c.id===active.to){line=`−${active.detail.defendersLost} defenders`;second=active.type==="capture"?`${r.armies} occupy`:`${r.armies} remain`;}else{line=`${active.detail.sent} sent`;second=`−${active.detail.attackersLost} lost`;}}
-        else if(active?.type==="move")line=(delta>0?"+":"−")+Math.abs(delta)+(delta>0?" arrived":" sent");
-        return `<g class="war-troop-delta ${delta<0?"loss":"gain"}" data-war-delta="${r.id}" transform="translate(${Math.max(75,Math.min(1025,r.x))},${Math.max(38,r.y-44)})"><rect x="-77" y="-28" width="154" height="${second?54:32}" rx="2"/><text y="-7">${escapeHtml(line)}</text>${second?`<text y="13">${escapeHtml(second)}</text>`:""}</g>`;}).join("");
-      const launch=snapshot.queue.find(o=>o.type==="strike"),shield=snapshot.queue.find(o=>o.type==="shield"),noSlots=snapshot.queue.length>=4;
-      const incomeBreakdown=`3 base + ${Math.floor(snapshot.human.regions/3)} territory + ${snapshot.bonusGroups.filter(g=>g.held===g.total).reduce((sum,g)=>sum+g.value,0)} bonus${snapshot.difficulty==="easy"?" + 2 easy mode":""} = ${snapshot.human.income}/turn`;
-      const bonusButtons=snapshot.bonusGroups.map(g=>`<button type="button" class="${g.held===g.total?"earned":""}" data-war-bonus="${g.name}" title="${g.held}/${g.total} controlled; +${g.value} armies each turn when complete">${g.name} <b>+${g.value}</b> <span>${g.held}/${g.total}</span></button>`).join("");
-      const selectedBonus=snapshot.bonusGroups.find(g=>g.name===bonusGroup),bonusDetail=selectedBonus?`<section class="war-bonus-detail"><strong>${selectedBonus.name} · +${selectedBonus.value}/turn</strong><p>${selectedBonus.held}/${selectedBonus.total} controlled. ${selectedBonus.missing.length?"Still needed: "+selectedBonus.missing.map(id=>regionBy(id).name).join(", "):"Bonus active; armies arrive at the start of your next turn."}</p><button type="button" data-war-close-bonus>Close bonus details</button></section>`:"";
-      const status=snapshot.outcome?({victory:"CAMPAIGN WON",defeat:"WOPR WINS",mutual:"MUTUAL DESTRUCTION",stalemate:"STALEMATE"}[snapshot.outcome]):playing?`RESOLVING: ${faction(active?.who)||"BOTH SIDES"}`:snapshot.reserves?`PLANNING · ${snapshot.reserves} TO DEPLOY`:`PLANNING · ${snapshot.queue.length}/4 ACTIONS QUEUED`;
-      const plan=playing&&lastPlan?lastPlan:snapshot;
-      const orders=plan.queue.map((o,i)=>`<li><span>${i+1}. ${escapeHtml(orderText(o))}${o.type==="shield"?" · BEFORE ACTIONS":""}</span><div><button type="button" data-war-command="up ${i+1}" aria-label="Move order ${i+1} up" ${i===0?"disabled":""}>↑</button><button type="button" data-war-command="down ${i+1}" aria-label="Move order ${i+1} down" ${i===plan.queue.length-1?"disabled":""}>↓</button><button type="button" data-war-command="remove ${i+1}" aria-label="Remove order ${i+1}">×</button></div></li>`).join("");
-      const hint=selected?`${selected.name} / ${faction(selected.owner)} / ${selected.armies} total${selected.owner==="human"&&!playing?` / ${selected.assigned} assigned / ${selected.available} available`:""}`:"Click a green territory. Bright routes and destination buttons show where its troops can go.";
-      warPanel.innerHTML=`<header class="war-heading"><div><strong>GLOBAL THERMONUCLEAR WAR</strong><span>ROUND ${snapshot.round} · DEFCON ${snapshot.defcon} · ${snapshot.difficulty.toUpperCase()}</span></div><nav><button type="button" data-war-view>${win.classList.contains("war-immersive")?"Return to desktop · Esc":"Expand game"}</button><button type="button" data-war-sound aria-pressed="${soundEnabled}">SFX ${soundEnabled?"on":"off"}</button><button type="button" data-war-music title="Night Watch · original 2:59 synth score" aria-pressed="${musicEnabled}">Music ${musicEnabled?"on":"off"}</button><label class="war-music-volume">Volume <input type="range" min="10" max="100" value="${Math.round(musicVolume*100)}" data-war-volume aria-label="Music volume"></label><button type="button" data-war-leave>Leave game</button><button type="button" data-war-command="rules">Rules</button></nav></header><ol class="war-steps"><li class="${!playing&&snapshot.reserves?"active":""}"><b>1 · Reinforce</b><span>Deployments happen instantly</span></li><li class="${!playing&&!snapshot.reserves?"active":""}"><b>2 · Plan actions</b><span>Attacks, transfers & launches queue</span></li><li class="${playing?"active":""}"><b>3 · Commit & watch</b><span>Both sides resolve together</span></li></ol><div class="war-score"><span class="war-human">YOU ${snapshot.human.regions}/${snapshot.regions.length} · +${snapshot.human.income}/TURN · ${snapshot.arsenal.human} MISSILES</span><strong>${status}</strong><span class="war-computer">WOPR ${snapshot.computer.regions}/${snapshot.regions.length} · +${snapshot.computer.income}/TURN · ${snapshot.arsenal.computer} MISSILES</span></div><div class="war-workspace"><div class="war-map-area"><div class="war-legend"><span class="human">● YOU</span><span class="computer">● WOPR</span><span class="neutral">● NEUTRAL</span><span>${faction(snapshot.first)} acts first in action 1</span></div><svg class="war-world" viewBox="0 0 1100 560" role="group" aria-label="World territory map"><defs><pattern id="war-grid" width="55" height="56" patternUnits="userSpaceOnUse"><path d="M55 0H0V56" fill="none" stroke="#244435" stroke-width=".6"/></pattern><marker id="war-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="context-stroke"/></marker></defs><rect width="1100" height="560" fill="url(#war-grid)"/><ellipse cx="550" cy="280" rx="530" ry="263" class="war-grid-globe"/><g class="war-routes">${paths}</g>${wrapRoute}${regions}${plannedArrows}${editorArrow}${activeArrow}${active?.type==="shield"?`<circle class="war-shield-ring" cx="${regionBy(active.to).x}" cy="${regionBy(active.to).y}" r="47"/>`:""}${deltaMarkup}${snapshot.outcome==="mutual"?'<text class="war-end-overlay" x="550" y="285">NO WINNER</text>':""}</svg><p class="war-map-objective">Win: capture China (CH) or control ${snapshot.victoryTarget} of ${snapshot.regions.length} regions. Alaska ↔ Siberia crosses the map edges.</p></div><aside class="war-plan"><div class="war-bonuses" aria-label="Continent bonuses">${bonusButtons}</div>${bonusDetail}${selected&&!playing?`<div class="war-selected">${escapeHtml(hint)}<button type="button" data-war-deselect>Clear selection</button></div>`:""}<div class="war-phase-copy" role="status">${playing?`${paused?"PAUSED":"WATCHING"} · Event ${playbackIndex+1}/${playbackFrames.length}`:snapshot.outcome?"Campaign complete.":movementSource?`Choose a connected destination from ${regionBy(movementSource).name}. Click the source again to cancel.`:snapshot.reserves?`${snapshot.reserves} reinforcements left. Click a green territory to deploy now.`:"All troops deployed. Choose a source, queue actions, then Commit when you are happy with the plan."}</div>${playing?`<div class="war-playback-controls"><button type="button" data-war-pause>${paused?"Resume":"Pause"}</button><button type="button" data-war-next>${playbackStage==="before"?"Show result":"Next event"}</button><label>Speed <select data-war-speed aria-label="Playback speed"><option value="4000" ${playbackSpeed===4000?"selected":""}>Slow</option><option value="2400" ${playbackSpeed===2400?"selected":""}>Normal</option><option value="1000" ${playbackSpeed===1000?"selected":""}>Fast</option></select></label><button type="button" data-war-skip>Skip to summary</button></div>${eventMarkup()}`:snapshot.outcome?'<button type="button" data-war-command="restart">New campaign</button>':editorMarkup()}${selected&&!playing?`<div class="war-territory-actions">${selected.owner==="human"?`<button type="button" data-war-editor="deploy" ${snapshot.reserves?"":"disabled"}>Deploy here</button><button type="button" data-war-shield="${selected.id}" ${shield||noSlots?"disabled":""}>${shield?`Shield queued ${shield.to===selected.id?"here":"at "+shield.to}`:"Queue shield here"}</button>`:selected.owner==="computer"?`<p class="war-launch-preview">Launch: ${selected.armies} → ${Math.max(1,Math.ceil(selected.armies/2))} troops · DEFCON ${snapshot.defcon} → ${Math.max(1,snapshot.defcon-1)}. ${snapshot.defcon<=2?"Both sides will lose.":"May be intercepted."}</p><button type="button" data-war-launch="${selected.id}" ${launch||noSlots||!snapshot.arsenal.human?"disabled":""}>${launch?`Launch queued ${launch.to===selected.id?"here":"at "+launch.to}`:!snapshot.arsenal.human?"No missiles left":"Queue launch here"}</button>`:""}<button type="button" data-war-command="inspect ${selected.id}">Inspect</button></div>`:""}${!playing?summaryMarkup():""}<div class="war-deployments"><strong>Deployments · ${plan.budget-plan.reserves}/${plan.budget}</strong>${plan.deployments.map((d,i)=>`<div>${escapeHtml(orderText(d))}<button type="button" data-war-command="undeploy ${i+1}" aria-label="Remove deployment ${i+1}">×</button></div>`).join("")}</div><div class="war-phase-rule">First: deployments & shields. Then: attacks, transfers and launches in listed order, interleaved with WOPR.</div><strong>Action queue · ${plan.queue.length}/4${playing?" · locked":""}</strong><ol class="war-order-list">${orders||'<li class="war-empty">No actions queued.</li>'}</ol>${!playing&&!snapshot.outcome?`<button type="button" class="war-commit" data-war-command="commit" ${snapshot.reserves?"disabled":""}>Commit turn${snapshot.queue.length===4?" · Ready":""}</button><button type="button" class="war-subtle" data-war-command="reset orders">Reset plan & deployment</button><small>Commit fewer than 4 actions if you prefer. Each army moves once. A quiet round eases DEFCON by 1.</small>`:""}<small class="war-income">Income: ${incomeBreakdown}</small><small>Shield = one missile interception, this round only. It does not protect against troop attacks.</small><small>Everything is available by mouse. The event log and command console below are optional.</small></aside></div>`;
-      if(snapshot.outcome==="victory"&&!playing&&!victoryDismissed){
-        const wonHQ=snapshot.regions.find(r=>r.id==="CH").owner==="human";
-        const result=document.createElement("section");result.className="war-victory";result.setAttribute("role","dialog");result.setAttribute("aria-label","Campaign victory");result.setAttribute("aria-modal","true");
-        result.innerHTML=`<div class="war-victory-card"><small>WOPR // SECURE CHANNEL // FINAL REPORT</small><pre class="war-end-wordmark" aria-hidden="true">┌────────────────────────────────────────┐
-│        C A M P A I G N   W O N          │
-└────────────────────────────────────────┘</pre><h2>CAMPAIGN WON</h2><p class="war-end-objective">${wonHQ?"OBJECTIVE ACHIEVED: WOPR headquarters captured.":`OBJECTIVE ACHIEVED: ${snapshot.human.regions} of ${snapshot.regions.length} territories secured.`}</p><dl class="war-victory-report"><div><dt>Rounds fought</dt><dd>${snapshot.round}</dd></div><div><dt>Territories held</dt><dd>${snapshot.human.regions}/${snapshot.regions.length}</dd></div><div><dt>Territories captured</dt><dd>${snapshot.stats.captures}</dd></div><div><dt>Your troop losses</dt><dd>${snapshot.stats.troopsLost}</dd></div><div><dt>Missiles launched</dt><dd>${snapshot.stats.launches}</dd></div><div><dt>Final DEFCON</dt><dd>${snapshot.defcon}</dd></div></dl><p class="war-victory-transmission">WOPR &gt; ${snapshot.stats.launches===0?"Conventional victory. No nuclear launches required.":"Hostilities ended. Escalation contained."}<br>Connection remains open. Awaiting your instruction<span class="war-end-cursor">_</span></p><button type="button" data-war-command="restart">New campaign</button><button type="button" data-war-victory-close>Inspect final map</button></div>`;
-        warPanel.append(result);
-        if(!victoryPlayed){victoryPlayed=true;if(soundEnabled){[392,494,587,784].forEach((hz,i)=>setTimeout(()=>{if(win.isConnected)synthNote(hz,.8,.065);},i*170));}}
-      }
-      if(helpOpen){const help=document.createElement("section");help.className="war-help";help.setAttribute("aria-label","Campaign rules");help.innerHTML='<button type="button" data-war-close-help>Close rules</button><pre>'+escapeHtml(window.RizvisionsWar.rules)+'</pre>';warPanel.append(help);}
-      if(playing)warPanel.querySelectorAll("[data-war-command]").forEach(b=>b.disabled=true);
-      shell.classList.toggle("war-launch-active",playing&&["strike","intercept"].includes(active?.type));
-    };
-    warPanel.addEventListener("input",event=>{if(event.target.matches("[data-war-volume]"))musicVolume=Number(event.target.value)/100;if(musicPlayer)musicPlayer.volume=musicVolume;});
-    const updatePreview=()=>{const title=$(".war-order-editor > strong",warPanel);if(title&&editor)title.textContent=orderText(editor);const p=$("[data-war-preview]",warPanel);if(p)p.textContent=preview();const button=$("[data-war-queue]",warPanel);if(button&&editor&&["deploy","attack","move"].includes(editor.type)){const max=editor.type==="deploy"?warState.reserves:warState.regions.find(r=>r.id===editor.from)?.available||0;button.disabled=!Number.isInteger(Number(editor.count))||Number(editor.count)<1||Number(editor.count)>max;}};
-    const prepareMovement=(from,to)=>{const source=warState.regions.find(r=>r.id===from),target=warState.regions.find(r=>r.id===to);if(!source||!target||source.owner!=="human"||!source.neighbors.includes(to)||source.available<1)return;selectedRegion=from;editor={type:target.owner==="human"?"move":"attack",from,to,count:target.owner==="human"?1:Math.min(source.available,Math.max(1,Math.ceil((target.armies-.49)/.6)))};renderWar(warState);updatePreview();};
-    const selectRegion=id=>{
-      if(!warState||playing||warState.outcome)return;deploymentPulse=null;
-      const r=warState.regions.find(r=>r.id===id);
-      if(movementSource){if(id===movementSource){movementSource=null;editor=null;renderWar(warState);return;}const source=warState.regions.find(r=>r.id===movementSource);if(source.neighbors.includes(id)){const from=movementSource;movementSource=null;prepareMovement(from,id);return;}movementSource=null;}
-      if(selectedRegion===id){selectedRegion=null;editor=null;}else{selectedRegion=id;editor=warState.reserves>0&&r.owner==="human"?{type:"deploy",to:id,count:1}:null;}
-      renderWar(warState);updatePreview();
-    };
-    const hoverTarget=id=>{
-      warPanel.querySelectorAll(".war-region.hover-target").forEach(el=>el.classList.remove("hover-target"));
-      warPanel.querySelector(".war-hover-route")?.remove();
-      if(!id||playing)return;
-      const destination=warPanel.querySelector(`[data-war-region="${id}"]`);destination?.classList.add("hover-target");
-      const from=warState.regions.find(r=>r.id===selectedRegion),to=warState.regions.find(r=>r.id===id);
-      if(from&&to&&from.neighbors.includes(id)){const line=document.createElementNS("http://www.w3.org/2000/svg","path");line.classList.add("war-order-path","preview","war-hover-route");line.setAttribute("d",`M${from.x} ${from.y} Q${(from.x+to.x)/2} ${Math.min(from.y,to.y)-35} ${to.x} ${to.y}`);warPanel.querySelector(".war-world").append(line);}
-    };
-    warPanel.addEventListener("pointerover",event=>{const button=event.target.closest("[data-war-target]");if(button)hoverTarget(button.dataset.warTarget);const bonus=event.target.closest("[data-war-bonus]");if(bonus)warPanel.querySelectorAll(`[data-war-region-group="${bonus.dataset.warBonus}"]`).forEach(el=>el.classList.add("bonus-highlight"));});
-    warPanel.addEventListener("pointerout",event=>{const button=event.target.closest("[data-war-target]");if(button&&!button.contains(event.relatedTarget))hoverTarget(null);const bonus=event.target.closest("[data-war-bonus]");if(bonus&&!bonus.contains(event.relatedTarget))warPanel.querySelectorAll(".bonus-highlight").forEach(el=>el.classList.remove("bonus-highlight"));});
-    warPanel.addEventListener("focusin",event=>{if(event.target.dataset.warTarget)hoverTarget(event.target.dataset.warTarget);});
-    warPanel.addEventListener("focusout",event=>{if(event.target.dataset.warTarget)hoverTarget(null);});
-    const consoleBar=document.createElement("div");consoleBar.className="war-console-toolbar";consoleBar.hidden=true;
-    consoleBar.innerHTML='<div class="war-console-grip" role="separator" aria-orientation="horizontal" aria-label="Resize event log" tabindex="0"></div><strong>Event log · commands optional</strong><label>Height <input type="range" min="96" max="300" step="8" value="160" data-war-log-height aria-label="Event log height"></label><button type="button" data-war-console-toggle>Hide console</button>';
-    history.before(consoleBar);
-    const syncConsole=()=>{const active=session.mode==="war";consoleBar.hidden=!active;shell.classList.toggle("console-hidden",active&&consoleHidden);shell.style.setProperty("--war-log-height",consoleHeight+"px");consoleBar.querySelector("[data-war-console-toggle]").textContent=consoleHidden?"Show console":"Hide console";consoleBar.querySelector("[data-war-log-height]").value=consoleHeight;};
-    consoleBar.querySelector("[data-war-log-height]").addEventListener("input",event=>{consoleHeight=Number(event.target.value);syncConsole();});
-    consoleBar.querySelector("[data-war-console-toggle]").addEventListener("click",()=>{consoleHidden=!consoleHidden;syncConsole();});
-    const grip=consoleBar.querySelector(".war-console-grip");let consoleDrag=null;
-    grip.addEventListener("pointerdown",event=>{event.preventDefault();event.stopPropagation();consoleDrag={y:event.clientY,height:consoleHeight};grip.setPointerCapture(event.pointerId);});
-    grip.addEventListener("pointermove",event=>{if(!consoleDrag)return;consoleHeight=Math.max(96,Math.min(300,consoleDrag.height+consoleDrag.y-event.clientY));syncConsole();});
-    grip.addEventListener("pointerup",()=>{consoleDrag=null;});grip.addEventListener("pointercancel",()=>{consoleDrag=null;});
-    grip.addEventListener("keydown",event=>{if(!["ArrowUp","ArrowDown"].includes(event.key))return;event.preventDefault();consoleHeight=Math.max(96,Math.min(300,consoleHeight+(event.key==="ArrowUp"?16:-16)));syncConsole();});
-    const syncMode=()=>{
-      const isWar=session.mode==="war";
-      if(isWar&&!preWarRect){preWarRect={left:win.offsetLeft,top:win.offsetTop,width:win.offsetWidth,height:win.offsetHeight};const area=mediaWorkArea(),r=defaultWindowRect("terminal",Math.min(1100,area.right-area.left),Math.min(760,area.bottom-area.top));Object.assign(win.style,{left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${r.height}px`});expand();}
-      else if(!isWar&&preWarRect){stopPlayback();win.classList.remove("war-immersive");Object.assign(win.style,{left:`${preWarRect.left}px`,top:`${preWarRect.top}px`,width:`${preWarRect.width}px`,height:`${preWarRect.height}px`});preWarRect=null;editor=null;selectedRegion=null;lastResolution=null;roundSummary=null;helpOpen=false;stopMusic();renderWar(null);}
-      syncConsole();shell.classList.toggle("war-mode",isWar);const active=session.mode!=="normal";shell.classList.toggle("wopr-active",active);win.classList.toggle("wopr-window",active);$(".terminal-welcome",win).hidden=active;$(".terminal-link-status",win).hidden=!active;prompt.textContent=isWar?"COMMAND >":active?"WOPR >":"riz@rizvisions ~ %";input.placeholder=isWar?"queue orders · commit · rules · exit":active?"enter a move or command · exit to disconnect":"type a question or command";
-    };
-    const finishResolution=()=>{
-      const final=playbackReturnState;stopPlayback();renderWar(final);append("assistant",final.events.at(-1)||"Round complete.");
-      if(!consoleHidden)input.focus();
-    };
-    const schedulePlayback=()=>{
-      clearTimeout(playbackTimer);if(!playing||paused)return;const token=playbackToken,f=currentFrame;
-      const motion=f?.from&&["move","attack","capture","strike","intercept"].includes(f.type);
-      const delay=playbackSpeed*(motion?(playbackStage==="before"?.42:.58):1)*(["strike","intercept"].includes(f?.type)?1.6:1);
-      playbackTimer=setTimeout(()=>{if(token===playbackToken&&win.isConnected)advancePlayback();},delay);
-    };
-    const showPlayback=()=>{
-      if(playbackIndex>=playbackFrames.length){finishResolution();return;}
-      currentFrame=playbackFrames[playbackIndex];renderWar(playbackStage==="before"?currentFrame.beforeWar:currentFrame.war);
-      if(playbackStage==="result"){tone(currentFrame.type);append("assistant",currentFrame.text);}else if(["strike","intercept"].includes(currentFrame.type))tone("strike");
-      schedulePlayback();
-    };
-    const advancePlayback=()=>{
-      if(playbackStage==="before")playbackStage="result";else{playbackIndex++;const f=playbackFrames[playbackIndex];playbackStage=f?.from&&["move","attack","capture","strike","intercept"].includes(f.type)?"before":"result";}
-      showPlayback();
-    };
-    const playResolution=(frames,final,replay=false)=>{
-      stopPlayback();playing=true;input.disabled=true;editor=null;playbackReturnState=final;playbackFrames=frames;playbackIndex=0;playbackStage="result";
-      if(!replay){const gains=who=>frames.flatMap(f=>f.changes.filter(c=>c.ownerBefore!==who&&c.ownerAfter===who).map(c=>c.name));const you=gains("human"),wopr=gains("computer"),cancelled=frames.filter(f=>f.type==="cancel").length;roundSummary={round:frames[0].war.round,text:`YOU captured ${you.length?you.join(", "):"no regions"}. WOPR captured ${wopr.length?wopr.join(", "):"no regions"}. ${cancelled?`${cancelled} orders cancelled; see the log. `:""}DEFCON ${frames[0].war.defcon} → ${final.defcon}. ${final.outcome?"Campaign finished.":`Next: deploy ${final.reserves} reinforcements.`}`};}
-      showPlayback();
-    };
-    const runCommand=query=>{
-      const command=query.trim();if(!command||playing)return;
-      if(/^(restart|again|new game|war(?: easy| hard)?)$/i.test(command)){victoryDismissed=false;victoryPlayed=false;}
-      input.value="";commands.push(command);cursor=commands.length;draft="";animation++;
-      if(window.RizvisionsTerminal.normalize(command)==="history"){append("user",command);append("assistant",commands.map((item,i)=>`${i+1}  ${item}`).join("\n"));return;}
-      if(session.mode==="war"&&/^(rules|help|how to play)$/.test(command.toLowerCase()))helpOpen=true;
-      if(/^(restart|again|new game)$/.test(command.toLowerCase())){lastResolution=null;finalWar=null;roundSummary=null;helpOpen=false;selectedRegion=null;}
-      const pendingPlan=warState;deploymentPulse=null;movementSource=null;const response=session.handle(command);if(/^(deploy|reinforce|place) /i.test(command)&&response.war?.reserves<pendingPlan?.reserves){const last=response.war.deployments.at(-1);deploymentPulse={id:last.to,count:last.count};}if(response.resolution?.length)lastPlan=pendingPlan;syncMode();
-      if(response.war){editor=null;if(!response.resolution?.length)renderWar(response.war);}
-      if(response.clear){history.replaceChildren();return;}
-      if(command.toLowerCase().startsWith("war")&&response.war)history.replaceChildren();append("user",command);const output=response.resolution?.length?null:append("assistant",response.text);
-      while(history.children.length>160)history.firstElementChild.remove();
-      if(response.resolution?.length){lastResolution=response.resolution;finalWar=response.war;playResolution(lastResolution,finalWar);}else if(response.war)tone(/^(deploy|reinforce|place) /i.test(command)?"deploy":"queue");
+    $('[data-terminal-form]',win).onsubmit=e=>{
+      e.preventDefault();
+      const q=input.value.trim();
+      if(!q)return;
+      history.push(q);index=history.length;input.value='';
+      const response=q.toLowerCase()==='history'?{text:history.join('\n')}:session.handle(q);
+      if(response.clear){log.replaceChildren();$('.terminal-welcome',win).hidden=true;return}
+      const entry=document.createElement('div');
+      entry.style.whiteSpace='pre-wrap';
+      entry.textContent='% '+q+'\n'+response.text+'\n\n';
+      log.append(entry);scroll.scrollTop=scroll.scrollHeight;
       if(response.openApp)openApp(response.openApp);
-      if(response.observe){const token=animation,frames=session.observe();let frame=0;const advance=()=>{if(!win.isConnected||animation!==token)return;output.textContent=response.text+"\n"+frames[frame++];scroll.scrollTop=scroll.scrollHeight;if(frame<frames.length)setTimeout(advance,430);};setTimeout(advance,250);}
     };
-    warPanel.addEventListener("change",event=>{if(event.target.matches("[data-war-speed]")){playbackSpeed=Number(event.target.value);schedulePlayback();}});
-    warPanel.addEventListener("input",event=>{if(event.target.matches("[data-war-amount]")&&editor){editor.count=Number(event.target.value);updatePreview();}});
-    warPanel.addEventListener("click",event=>{
-      const target=event.target.closest("button,[data-war-region]");if(!target){if(event.target.closest(".war-world")&&!playing){selectedRegion=null;movementSource=null;editor=null;deploymentPulse=null;renderWar(warState);}return;}
-      if(target.matches("[data-war-close-help]")){helpOpen=false;renderWar(warState);return;}
-      if(target.matches("[data-war-view]")){win.classList.contains("war-immersive")?returnDesktop():expand();renderWar(warState);return;}
-      if(target.matches("[data-war-sound]")){soundEnabled=!soundEnabled;if(soundEnabled)tone("queue");renderWar(warState);return;}
-      if(target.matches("[data-war-victory-close]")){victoryDismissed=true;renderWar(warState);return;}
-      if(target.matches("[data-war-music]")){musicEnabled=!musicEnabled;musicEnabled?startMusic():stopMusic();renderWar(warState);return;}
-      if(target.matches("[data-war-leave]")){stopPlayback();runCommand("exit");return;}
-      if(target.matches("[data-war-pause]")){paused=!paused;paused?clearTimeout(playbackTimer):schedulePlayback();renderWar(warState);return;}
-      if(target.matches("[data-war-next]")){paused=true;clearTimeout(playbackTimer);advancePlayback();return;}
-      if(target.matches("[data-war-skip]")){for(let i=playbackIndex+(playbackStage==="result"?1:0);i<playbackFrames.length;i++)append("assistant",playbackFrames[i].text);finishResolution();return;}
-      if(playing)return;
-      if(target.matches("[data-war-deselect]")){selectedRegion=null;movementSource=null;editor=null;deploymentPulse=null;renderWar(warState);return;}
-      if(target.matches("[data-war-map-target]")){movementSource=movementSource?null:selectedRegion;editor=null;renderWar(warState);return;}
-      if(target.dataset.warLaunch){const id=target.dataset.warLaunch;runCommand(`strike ${id}`);if(warState.pendingStrike===id)runCommand("confirm strike");return;}
-      if(target.dataset.warShield){runCommand(`shield ${target.dataset.warShield}`);return;}
-      if(target.dataset.warBonus){bonusGroup=bonusGroup===target.dataset.warBonus?null:target.dataset.warBonus;renderWar(warState);return;}
-      if(target.matches("[data-war-close-bonus]")){bonusGroup=null;renderWar(warState);return;}
-      if(target.dataset.warTarget){prepareMovement(selectedRegion,target.dataset.warTarget);return;}
-      if(target.dataset.warRegion){selectRegion(target.dataset.warRegion);return;}
-      if(target.dataset.warCommand){runCommand(target.dataset.warCommand);return;}
-      if(target.matches("[data-war-replay]")){playResolution(lastResolution,warState,true);return;}
-      if(target.matches("[data-war-max]")&&editor){editor.count=editor.type==="deploy"?warState.reserves:warState.regions.find(r=>r.id===editor.from).available;$("[data-war-amount]",warPanel).value=editor.count;updatePreview();return;}
-      if(target.dataset.warEditor){editor={type:target.dataset.warEditor,to:selectedRegion,count:1};renderWar(warState);updatePreview();return;}
-      if(target.matches("[data-war-cancel-editor]")){editor=null;movementSource=null;renderWar(warState);return;}
-      if(target.matches("[data-war-queue]")&&editor){const o={...editor};if(o.type==="strike"){runCommand(`strike ${o.to}`);if(warState.pendingStrike)runCommand("confirm strike");}else runCommand(o.type==="shield"?`shield ${o.to}`:o.type==="deploy"?`deploy ${o.to} ${o.count}`:`${o.type} ${o.from} ${o.to} ${o.count}`);}
-    });
-    warPanel.addEventListener("keydown",event=>{const r=event.target.closest("[data-war-region]");if(r&&(event.key==="Enter"||event.key===" ")){event.preventDefault();selectRegion(r.dataset.warRegion);}});
-    form.addEventListener("submit",event=>{event.preventDefault();runCommand(input.value);});
-    win.addEventListener("keydown",event=>{if(event.key!=="Escape")return;if(session.mode==="war"){event.preventDefault();event.stopPropagation();if(helpOpen){helpOpen=false;renderWar(warState);return;}if(win.classList.contains("war-immersive")){returnDesktop();renderWar(warState);}else if(editor){editor=null;renderWar(warState);}}else if(session.mode!=="normal"){event.preventDefault();event.stopPropagation();runCommand("exit");}});
-    const immersiveEscape=event=>{
-      if(event.key!=="Escape"||!win.classList.contains("war-immersive"))return;
-      event.preventDefault();event.stopPropagation();
-      if(helpOpen)helpOpen=false;else returnDesktop();
-      renderWar(warState);
-    };
-    document.addEventListener("keydown",immersiveEscape,true);
-    input.addEventListener("keydown",event=>{
-      if(event.key==="ArrowUp"||event.key==="ArrowDown"){event.preventDefault();if(cursor===commands.length)draft=input.value;cursor=Math.max(0,Math.min(commands.length,cursor+(event.key==="ArrowUp"?-1:1)));input.value=cursor===commands.length?draft:commands[cursor]||"";input.setSelectionRange(input.value.length,input.value.length);}
-      if(event.key==="Tab"){event.preventDefault();const prefix=input.value.toLowerCase();if(!prefix)return;const matches=window.RizvisionsTerminal.completions.filter(item=>item.startsWith(prefix));if(matches.length===1)input.value=matches[0];else if(matches.length>1)append("assistant",matches.join("   "));}
-    });
-    requestAnimationFrame(()=>input.focus());
+    input.focus({preventScroll:true});
   }
 
   function wireMessages(win){
@@ -2037,6 +1800,7 @@
   }
 
   async function discoverMediaLibrary() {
+    CONTENT.mediaError=false;
     const config = window.RIZVISIONS_SUPABASE;
     if (!config || !window.supabase?.createClient) {
       CONTENT.mediaError = true;
@@ -2168,19 +1932,7 @@
       $(".window-body", photosWindow).innerHTML = renderPhotos(collection, viewMode);
       wirePhotosApp(photosWindow);
     }
-    const finderWindow = windowsRoot.querySelector('[data-app-window="work"]');
-    if (finderWindow) {
-      const view = finderWindow.dataset.finderView || "recents";
-      $(".window-body", finderWindow).innerHTML = renderFinder(view);
-      wireFinderApp(finderWindow);
-    }
-    $$('[data-app-window^="project-"]', windowsRoot).forEach((projectWindow) => {
-      const projectId = projectWindow.dataset.appWindow.replace("project-", "");
-      const project = projectDefinitions[projectId];
-      if (!project) return;
-      $(".window-body", projectWindow).innerHTML = renderProject(project, projectId);
-      wireAppSpecific(projectWindow, `project-${projectId}`);
-    });
+
   }
 
   function mediaTypeFromSrc(src=""){return /\.(mp4|mov|m4v|webm|ogg)$/i.test(src)?"video":"image";}
@@ -2188,7 +1940,7 @@
   function hashString(value){let hash=0;for(const char of String(value))hash=((hash<<5)-hash)+char.charCodeAt(0);return hash|0;}
 
   function handleAction(action){
-    if(action==='overview')overview();
+
     if(action==='tile-left'||action==='tile-right')tile(activeWindow,action.slice(5));
     if(action==='open-icon'&&menuIcon)openApp(menuIcon.dataset.app);
     if(action==='pin-icon'&&menuIcon)addAppToDock(menuIcon.dataset.dockKey,innerWidth);
@@ -2200,7 +1952,7 @@
     if(action==="minimize-active")minimizeWindow();
     if(action==="zoom-active")zoomWindow();
     if(action==="bring-all-front")$$(".mac-window:not([hidden])",windowsRoot).forEach(focusWindow);
-    if(action==="open-spotlight")openSpotlight();
+
     if(action==="cycle-wallpaper")cycleWallpaper();
     if(action==="sort-icons")sortIcons();
     if(action==="desktop-info")showToast("Rizvisions Desktop · Version 10.10");
@@ -2210,12 +1962,14 @@
     if(action==="reset-photo-position"){if(contextPhotoId&&defaultPhotos[contextPhotoId]){state.photos[contextPhotoId]=clone(defaultPhotos[contextPhotoId]);applyPhotoLayout();saveState();showToast("Desktop position reset");}}
     if(action==="dock-reset")resetDock();
     if(action==="dock-magnification"){clearWave();state.dockMagnification=!state.dockMagnification;dock.classList.toggle("no-magnify",!state.dockMagnification);saveState();showToast(state.dockMagnification?"Dock magnification on":"Dock magnification off");}
-    if(action==="media-help")window.open("/admin", "_blank", "noopener");
-    if(action==="show-shortcuts")showToast("⌘Space Spotlight · ⌘N Finder · ⌘M Minimize · ⌘W Close");
+    if(action==='retry-media'&&!CONTENT.mediaLoading){CONTENT.mediaLoading=true;refreshMediaSurfaces();discoverMediaLibrary()}
+    if(action==='new-note')openApp('notes').querySelector('[data-notes-new]').click();
+    if(action==='lock')playFocusIntro(true);
+    if(action==='show-shortcuts')showToast('⌘⇧N New Note · ⌘M Minimize · ⌘W Close');
   }
 
   const hint=document.createElement('div');
-  let menuIcon,overviewPanel,space=1;
+  let menuIcon;
   function visibleWindows(){
     return $$('.mac-window:not([hidden])',windowsRoot).filter(w=>!w.inert).sort((a,b)=>Number(b.style.zIndex)-Number(a.style.zIndex));
   }
@@ -2224,52 +1978,12 @@
     return {top:a.top+'px',left:(side==='right'?a.right-width:a.left)+'px',width:width+'px',height:a.bottom-a.top+'px'};
   }
   function tile(win,side){
-    if(!win||win._windowDefinition.lockAspect||win.classList.contains('war-immersive'))return;
+    if(!win||win._windowDefinition.lockAspect)return;
     if(side==='full'){if(!win.classList.contains('maximized'))zoomWindow(win);return}
     win.classList.remove('maximized');Object.assign(win.style,tileRect(side));
     saveWindowRect(win);focusWindow(win);
   }
-  function switchSpace(next){
-    space=next;
-    for(const w of $$('.mac-window',windowsRoot)){
-      if(!w.hidden&&Number(w.dataset.space)!==space){w.hidden=true;w.dataset.parked='1'}
-      else if(w.dataset.parked&&Number(w.dataset.space)===space){delete w.dataset.parked;w.hidden=false}
-    }
-    activeWindow=visibleWindows()[0]||null;
-    if(activeWindow)focusWindow(activeWindow);else activeAppName.textContent='Rizvisions';
-  }
-  function exitOverview(){
-    if(!overviewPanel)return;
-    overviewPanel.remove();overviewPanel=null;
-    for(const w of $$('.survey',windowsRoot)){w.classList.remove('survey');w.style.removeProperty('--survey')}
-  }
-  function overview(){
-    if(overviewPanel)return exitOverview();
-    if(document.fullscreenElement||$('.war-immersive'))return;
-    closeMenus();closeSpotlight();
-    const list=visibleWindows(),cols=Math.min(list.length,Math.ceil(Math.sqrt(list.length*innerWidth/innerHeight)))||1;
-    const rows=Math.ceil(list.length/cols)||1,cw=innerWidth/cols,ch=(innerHeight-165)/rows;
-    const panel=overviewPanel=document.createElement('div');
-    panel.id='overview';panel.setAttribute('aria-label','Window overview');
-    panel.onclick=e=>{if(e.target===panel)exitOverview()};
-    const spaces=document.createElement('nav');panel.append(spaces);
-    for(const i of [1,2]){
-      const b=document.createElement('button');b.textContent='Desktop '+i;b.setAttribute('aria-pressed',String(space===i));
-      b.onclick=()=>{exitOverview();switchSpace(i)};spaces.append(b);
-    }
-    list.forEach((w,i)=>{
-      const s=Math.min(.94,(cw-44)/w.offsetWidth,(ch-62)/w.offsetHeight);
-      const count=Math.min(cols,list.length-Math.floor(i/cols)*cols);
-      const x=innerWidth/2+(i%cols-(count-1)/2)*cw,y=80+ch*(Math.floor(i/cols)+.5);
-      const dx=x-w.offsetLeft-w.offsetWidth/2,dy=y-desktop.getBoundingClientRect().top-w.offsetTop-w.offsetHeight/2;
-      w.style.setProperty('--survey','translate('+dx+'px,'+dy+'px) scale('+s+')');w.classList.add('survey');
-      const hit=document.createElement('button');hit.className='surveyHit';
-      Object.assign(hit.style,{left:x+'px',top:y+'px',width:w.offsetWidth*s+'px',height:w.offsetHeight*s+'px'});
-      const label=document.createElement('span');label.textContent=w.getAttribute('aria-label');hit.append(label);
-      hit.onclick=()=>{exitOverview();focusWindow(w)};panel.append(hit);
-    });
-    os.append(panel);panel.querySelector('button').focus();
-  }
+
   function clearWave(){for(const item of $$('.dock-item',dock))item.style.removeProperty('--wave')}
   function wireShell(){
     hint.id='snapHint';hint.hidden=true;desktop.append(hint);
@@ -2292,12 +2006,11 @@
       e.preventDefault();e.stopPropagation();closeMenus();menuIcon=node;selectDesktopItem(node);
       icons.classList.add('open');positionPopover(icons,e.clientX,e.clientY);
     });
-    window.addEventListener('resize',exitOverview);
+
     document.addEventListener('keydown',e=>{
-      if(e.target.closest('input,textarea,[contenteditable]')||$('.war-immersive')||document.fullscreenElement)return;
-      if(e.key==='Escape'&&overviewPanel){e.preventDefault();exitOverview();return}
-      if(e.key==='F3'||(e.ctrlKey&&e.key==='ArrowUp')){e.preventDefault();overview();return}
-      if(overviewPanel)return;
+      if(os.inert)return;
+      if(e.target.closest('input,textarea,[contenteditable]')||document.fullscreenElement)return;
+
       if(e.altKey&&e.shiftKey&&['ArrowLeft','ArrowRight'].includes(e.key)){
         e.preventDefault();tile(activeWindow,e.key==='ArrowLeft'?'left':'right');return;
       }
@@ -2313,10 +2026,7 @@
     $$(".menu-trigger").forEach((trigger)=>trigger.addEventListener("click",(event)=>{event.stopPropagation();toggleMenu(trigger);}));
     controlCenterButton?.addEventListener("click",(event)=>{event.stopPropagation();const open=controlCenter.classList.contains("open");closeMenus();controlCenter.classList.toggle("open",!open);controlCenter.setAttribute("aria-hidden",String(open));});
     clockButton?.addEventListener("click",(event)=>{event.stopPropagation();const open=notificationCenter.classList.contains("open");closeMenus();notificationCenter.classList.toggle("open",!open);notificationCenter.setAttribute("aria-hidden",String(open));});
-    spotlightButton?.addEventListener("click",(event)=>{event.stopPropagation();openSpotlight();});
-    spotlightInput?.addEventListener("input",()=>renderSpotlightResults(spotlightInput.value));
-    spotlightInput?.addEventListener("keydown",(event)=>{if(event.key==="Escape")closeSpotlight();if(event.key==="ArrowDown"){event.preventDefault();spotlightIndex=Math.min(spotlightMatches.length-1,spotlightIndex+1);renderSpotlightResults(spotlightInput.value);}if(event.key==="ArrowUp"){event.preventDefault();spotlightIndex=Math.max(0,spotlightIndex-1);renderSpotlightResults(spotlightInput.value);}if(event.key==="Enter"){event.preventDefault();runSpotlight(spotlightIndex);}});
-    spotlightBackdrop?.addEventListener("click",(event)=>{if(event.target===spotlightBackdrop)closeSpotlight();});
+
     ccFocus?.addEventListener("click",()=>{state.focus=!state.focus;saveState();applyDisplayState();});
     volumeSlider?.addEventListener("input",()=>{state.volume=Number(volumeSlider.value);state.sound=state.volume>0;applyDisplayState();saveState();});
     desktop.addEventListener("pointerdown",beginMarqueeSelection);
@@ -2329,17 +2039,17 @@
       const app=event.target.closest("[data-app]");if(app&&!app.classList.contains("desktop-item")){event.preventDefault();openApp(app.dataset.app);return;}
       const action=event.target.closest("[data-action]");if(action){event.preventDefault();handleAction(action.dataset.action);closeMenus();return;}
       const wallpaper=event.target.closest("button[data-wallpaper]");if(wallpaper){event.preventDefault();setWallpaper(wallpaper.dataset.wallpaper);closeMenus();return;}
-      if(!event.target.closest(".menu-bar,.menu-popover,.context-menu,.control-center-panel,.notification-center,.spotlight-panel"))closeMenus();
+      if(!event.target.closest(".menu-bar,.menu-popover,.context-menu,.control-center-panel,.notification-center"))closeMenus();
       if((event.target===desktop||event.target.classList.contains("wallpaper"))&&!desktop._suppressClear)clearDesktopSelection();
     });
     document.addEventListener("keydown",(event)=>{
       const typing=event.target instanceof Element&&event.target.matches("input,textarea,[contenteditable=true]");
-      if(event.key==="Escape"){closeMenus();closeSpotlight();return;}
+      if(os.inert)return;
+      if(event.key==="Escape"){closeMenus();return;}
       if(event.key===" "&&selectedPhotoId&&!typing){event.preventDefault();const photo=(CONTENT.desktopPhotos||[]).find((item)=>item.id===selectedPhotoId);if(photo)openMediaFile(photo);return;}
       if(!(event.metaKey||event.ctrlKey))return;
-      if(event.code==="Space"){event.preventDefault();openSpotlight();return;}
-      if(event.key.toLowerCase()==="n"&&!event.shiftKey){event.preventDefault();openApp("work");}
-      if(event.key.toLowerCase()==="n"&&event.shiftKey){event.preventDefault();openApp("notes");}
+
+      if(event.key.toLowerCase()==="n"&&event.shiftKey){event.preventDefault();handleAction('new-note');}
       if(event.key.toLowerCase()==="w"){event.preventDefault();closeWindow();}
       if(event.key.toLowerCase()==="m"){event.preventDefault();minimizeWindow();}
     });
@@ -2355,40 +2065,50 @@
     return "Good night.";
   }
 
-  let focusIntroTimer = null;
-  function playFocusIntro() {
-    if (!focusIntro) { document.body.classList.add("desktop-ready"); return; }
-    const params = new URLSearchParams(location.search);
-    if (params.get("intro") === "skip" || matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      clearTimeout(focusIntroTimer);
-      focusIntro.hidden = true;
-      document.body.classList.remove("focus-pending");
-      document.body.classList.add("desktop-ready");
+  function playFocusIntro(force=false){
+    document.body.classList.remove('focus-pending');
+    document.body.classList.add('desktop-ready');
+    if(!force && new URLSearchParams(location.search).get('intro')==='skip'){
+      focusIntro.hidden=true;
       return;
     }
-    clearTimeout(focusIntroTimer);
-    focusIntro.hidden = false;
-    focusIntro.classList.remove("leaving");
-    document.body.classList.remove("desktop-ready");
-    document.body.classList.add("focus-pending");
-    void focusIntro.offsetWidth;
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      document.body.classList.remove("focus-pending");
-      document.body.classList.add("desktop-ready");
-      focusIntro.classList.add("leaving");
-    }));
-    focusIntroTimer = setTimeout(()=>{ focusIntro.hidden = true; }, 1050);
+    os.inert=true;
+    focusIntro.hidden=false;
+    focusIntro.classList.remove('leaving');
+    const face=$('.desk-digits',focusIntro);
+    let timer;
+    function tick(){
+      clearTimeout(timer);
+      const now=new Date();
+      $('.desk-date',focusIntro).textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replace(',','');
+      const time=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).split(/\s/)[0];
+      paintDial(face,time,true);
+      timer=setTimeout(tick,60010-Date.now()%60000);
+    }
+    tick();
+    window.addEventListener('resize',tick);
+    document.addEventListener('visibilitychange',tick);
+    focusIntro.focus({preventScroll:true});
+    focusIntro.onclick=()=>{
+      focusIntro.onclick=null;
+      window.removeEventListener('resize',tick);
+      document.removeEventListener('visibilitychange',tick);
+      clearTimeout(timer);
+      playSound('enter');
+      focusIntro.classList.add('leaving');
+      setTimeout(()=>{focusIntro.hidden=true;os.inert=false},quiet()?0:560);
+    };
   }
 
   function init(){
-    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();discoverMediaLibrary();
+    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.pocketSDK.then(discoverMediaLibrary);
     dock.classList.toggle("no-magnify",!state.dockMagnification);
     setInterval(updateClockAndCalendar,30000);
   }
 
   const phone = matchMedia("(max-width: 760px), (max-height: 520px) and (pointer: coarse)");
-  const mobile = phone.matches || location.search === "?phone";
-  if (location.search !== "?phone") phone.addEventListener("change", () => location.reload());
+  const mobile = window.isTabletOS || phone.matches || location.search === "?phone";
+  if (!window.isTabletOS && location.search !== "?phone") phone.addEventListener("change", () => location.reload());
   if (mobile) {
     window.startPocket({CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
       projectDefinitions, DOCK_CATALOG, renderNotes, wireNotesApp, renderMessages, wireMessages,

@@ -31,10 +31,11 @@ test("public version labels agree on V10.10", async () => {
   assert.match(app, /Version 10\.10/);
 });
 
-test("desktop uses a text-free blur-to-focus intro", async () => {
+test("desktop uses a click-to-enter clock", async () => {
   const [html, app] = await Promise.all([read("index.html"), read("app.js")]);
   assert.match(html, /class="focus-pending"/);
   assert.match(html, /id="focusIntro"/);
+  assert.match(html, /Click to enter/);
   assert.match(app, /function playFocusIntro/);
   assert.doesNotMatch(html, /bootIntro|boot-hello|class="boot-pending"/);
   assert.doesNotMatch(app, /runBootIntro|rizvisions-intro/);

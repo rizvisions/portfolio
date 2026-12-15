@@ -387,6 +387,14 @@ test('Parker keeps the home screen open',async({page,context})=>{
   await expect(parker).toHaveURL('https://heyparker.ai/');
   await expect(page).toHaveURL(home);
   await parker.close();
+  await context.route("https://www.tiktok.com/**",r=>r.fulfill({body:"TikTok"}));
+  const next=context.waitForEvent("page");
+  await page.locator(".p-icons [data-go=tiktok]").click();
+  const tiktok=await next;
+  await expect(tiktok).toHaveURL("https://www.tiktok.com/@riz.com");
+  await expect(page).toHaveURL(home);
+  expect(context.pages()).toHaveLength(2);
+  await tiktok.close();
 });
 
 test('lock keeps featured media still through rotation and cancelled pull',async({page},info)=>{
