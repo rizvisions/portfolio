@@ -33,6 +33,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   let moving,blockTap=0;
   for(const event of ['selectstart','dragstart','contextmenu'])home.addEventListener(event,e=>e.preventDefault(),true);
   home.addEventListener('pointerdown',e=>{
+    if(e.isPrimary&&!e.button)blockTap=0; // A new press is independent of the preceding drag.
     const node=e.target.closest('.p-icons button,.p-dock button');
     if(!node||moving||!e.isPrimary||e.button)return;
     const m=moving={node,x:e.clientX,y:e.clientY,id:e.pointerId};
@@ -743,7 +744,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       resume.onclick=()=>{
         if(busy)return;
         const r=scene.getBoundingClientRect();
-        hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"],.portfolioPage [data-go="'+id+'"]');
+        hideTray();origin=home.querySelector('.p-icons [data-go="'+id+'"],.p-dock [data-go="'+id+'"]');
         resuming=true;go(id);
         if(item.page==='view'&&item.list.length){list=item.list;index=item.index;go('view')}
         else if(item.page!==id&&(projects[item.page]||names[item.page]||item.page==='job'))go(item.page);
