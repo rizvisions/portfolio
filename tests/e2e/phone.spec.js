@@ -430,6 +430,9 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(boot.locator('time .frostSource')).toBeVisible();
   expect(await first.evaluate(c=>{
     window.firstFilm=c;
+    window.firstLock=c.closest('#firstPaint');
+    window.firstSurface=window.firstLock.parentElement;
+    window.firstTime=window.firstLock.querySelector('time');
     const [r,g]=c.getContext('2d').getImageData(238,365,1,1).data;
     return r-g;
   })).toBeGreaterThan(45);
@@ -441,6 +444,8 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(lock).toBeVisible();
   await page.locator('#lock .veil').waitFor({state:'hidden'});
   expect(await lock.locator('.glassFilm canvas').evaluate(c=>c===window.firstFilm)).toBe(true);
+  expect(await lock.evaluate(el=>el===window.firstLock&&el.parentElement===window.firstSurface&&
+    el.querySelector('time')===window.firstTime)).toBe(true);
   const instagram=await page.locator('#launcher [data-go=instagram] img').boundingBox();
   expect(instagram.x+instagram.width/2).toBeCloseTo(238,-1);
   expect(await lock.locator('.glassFilm canvas').evaluate(c=>{
@@ -675,9 +680,19 @@ test('Rise glass completes Wake and Develop before a delayed mobile script arriv
   await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
   await page.addInitScript(()=>{
     window.entrance=[];
+    window.wakeFrames=[];
     const animate=Element.prototype.animate;
     Element.prototype.animate=function(frames,options){
       if(this.closest('#firstPaint'))window.entrance.push([options.duration,options.delay]);
+      if(this.matches('.wakeShade')){
+        const sample=()=>{
+          const alpha=this.isConnected?parseFloat(this.style.backgroundColor.split(',')[3])||0:0;
+          const edge=parseInt(document.querySelector('meta[name="theme-color"]').content.split('(')[1],10);
+          window.wakeFrames.push([alpha,edge]);
+          if(this.isConnected)requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+      }
       return animate.call(this,frames,options);
     };
   });
@@ -688,6 +703,12 @@ test('Rise glass completes Wake and Develop before a delayed mobile script arriv
     await expect.poll(()=>page.evaluate(()=>window.entrance)).toEqual([[900,0],[1800,0],[1800,0],[680,650]]);
     await expect(boot.locator('.wakeShade')).toHaveCount(0);
     await expect(boot.locator('time')).toHaveCSS('filter','none');
+    const samples=await page.evaluate(()=>window.wakeFrames);
+    expect(samples.some(([alpha])=>alpha>0&&alpha<.94)).toBe(true);
+    samples.forEach(([alpha,edge],i)=>{
+      expect(Math.abs(edge-246*(1-alpha))).toBeLessThan(2);
+      if(i)expect(edge).toBeGreaterThanOrEqual(samples[i-1][1]);
+    });
     await expect(boot).toBeVisible();
   }finally{release()}
   await expect(page.locator('#lock.ready')).toBeVisible();

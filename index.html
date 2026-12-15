@@ -7,8 +7,13 @@
   <style>
     html[data-boot] {background:var(--wake-edge,var(--boot))!important}
     html[data-boot] body {margin:0;background:transparent!important}
-    html[data-boot] body>:not(#firstPaint){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
-    #firstPaint{display:none}
+    html[data-boot] body>:not(.riseSurface){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
+    .riseSurface{display:none}
+    html[data-boot="lock"] .riseSurface,body>.riseSurface#unlockSurface{
+      display:block;position:absolute;inset:0;margin:auto;width:100%;max-width:480px;height:100dvh;
+      z-index:30;overflow:hidden;touch-action:none;container-type:inline-size;--wall-base:var(--boot);color:var(--handle)}
+    #firstPaint,.riseSurface>#lock{appearance:none;-webkit-appearance:none;border:0;width:100%;margin:0;overflow:hidden;will-change:transform}
+    .riseSurface>#lock>time{pointer-events:none}
     #firstPaint .glassFilm,#firstPaint .glassFilm>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     #firstPaint .glassFilm:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--boot),transparent 6%,transparent 94%,var(--boot))}
     #firstPaint:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(transparent,rgba(13,22,42,.35) 12%,rgba(13,22,42,.31) 24%,transparent 50%)}
@@ -24,14 +29,12 @@
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
 :root{--dial-height:min(48dvh,91cqw);--dial-width:78%;--dial-pad:7dvh}
-#firstPaint>time,#os #lock>time{display:block;flex:none;box-sizing:border-box;width:var(--dial-width);height:var(--dial-height);padding:0;opacity:1;margin:1.1dvh 0 0;line-height:0;position:relative}
+#firstPaint>time,:is(#os,#unlockSurface) #lock>time{display:block;flex:none;box-sizing:border-box;width:var(--dial-width);height:var(--dial-height);padding:0;opacity:1;margin:1.1dvh 0 0;line-height:0;position:relative}
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
-#firstPaint>span,#os #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
-@media(max-height:490px){#firstPaint>time,#os #lock>time{width:55%;height:46dvh}}
+#firstPaint>span,:is(#os,#unlockSurface) #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
+@media(max-height:490px){#firstPaint>time,:is(#os,#unlockSurface) #lock>time{width:55%;height:46dvh}}
     /* Uniform Wake layer, including the top and bottom edges. */
-    .wakeShade{position:absolute;inset:0;z-index:10;pointer-events:none;opacity:0;
-      background:#000}
-    .wakeStart>.wakeShade{opacity:.94}
+    .wakeShade{position:absolute;inset:0;z-index:10;pointer-events:none;background:rgba(0,0,0,.94)}
     .wakeStart .glassFilm{filter:blur(17px)}
     .wakeStart time[data-frost]{filter:blur(6px);opacity:.32!important}
   </style>
@@ -350,7 +353,7 @@
     return canvas;
   }
   </script>
-  <div id="firstPaint" aria-hidden="true"><span></span><time></time></div>
+  <div class="riseSurface"><button type="button" id="firstPaint" aria-label="Unlock"><span></span><time></time></button></div>
   <script>
     if(document.documentElement.dataset.boot==='lock'){
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
@@ -374,7 +377,10 @@
         node.classList.remove('wakeStart');
         let frame,light,surface,restored=false;
         function tint(progress){
+          // Paint both surfaces from one sample. An independently composited
+          // opacity animation can stall while Safari keeps updating its bars.
           const factor=.06+.94*progress;
+          shade.style.backgroundColor='rgba(0,0,0,'+(1-factor)+')';
           const color='rgb('+rgb.map(v=>Math.round(v*factor)).join(', ')+')';
           if(html.dataset.boot)html.style.setProperty('--wake-edge',color);
           html.style.backgroundColor=document.body.style.backgroundColor=meta.content=color;
@@ -395,11 +401,17 @@
         const animate=(el,frames,duration,delay=0,easing='cubic-bezier(.32,.08,.22,1)')=>{
           if(el)tracks.push(el.animate(frames,{duration,delay,easing,fill:'backwards'}));
         };
-        animate(shade,[{opacity:.94},{opacity:0}],900,0,'cubic-bezier(.18,.72,.24,1)');
+        animate(shade,[{},{}],900,0,'cubic-bezier(.18,.72,.24,1)');
         const wake=tracks[0];
+        let lastProgress=0;
+        function followTint(){
+          const progress=wake.effect.getComputedTiming().progress;
+          lastProgress=Math.max(lastProgress,progress??(wake.playState==='finished'?1:0));
+          tint(lastProgress);
+        }
         function followWake(){
           if(restored)return;
-          tint(wake.effect.getComputedTiming().progress??0);
+          followTint();
           frame=requestAnimationFrame(followWake);
         }
         followWake();
@@ -414,18 +426,15 @@
           animate(light,[{transform:'translateX(-72%)'},{transform:'translateX(72%)'}],680,650,'cubic-bezier(.32,.1,.58,.97)');
           tracks.at(-1).finished.then(()=>light.remove(),()=>light.remove());
         }
-        node.adoptWake=(touch,reduced)=>{
+        node.connectWake=(touch,reduced)=>{
           surface=touch;
           if(reduced){interrupt();return}
-          if(!restored){
-            touch.append(shade);
-            tint(wake.effect.getComputedTiming().progress??0);
-          }
+          if(!restored)followTint();
           surface.waking=true;
           surface.addEventListener('pointerdown',interrupt,{once:true,capture:true});
         };
         Promise.allSettled(tracks.map(a=>a.finished)).then(()=>{
-          delete node.adoptWake;
+          delete node.connectWake;
           if(surface){
             surface.removeEventListener('pointerdown',interrupt,true);
             delete surface.waking;
@@ -719,7 +728,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=early04"></script>
+  <script src="phone.js?v=early05"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
