@@ -118,7 +118,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   tick();setInterval(()=>{if(!locked())tick()},15000);
   const themes={grid:['Light','#f6f6f5'],dark:['Dark','#0f1012'],maroon:['Maroon','#3d101c'],forest:['Forest','#0e3023']};
   function tint(active){
-    const color=getComputedStyle(active?pane:root).backgroundColor;
+    applyTint(getComputedStyle(active?pane:root).backgroundColor);
+  }
+  function applyTint(color){
     document.documentElement.style.backgroundColor=color;
     document.body.style.backgroundColor=color;
     document.querySelector('meta[name="theme-color"]').content=color;
@@ -432,26 +434,49 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       shade.className='wakeShade';
       touch.append(shade);
       const tracks=[];
-      let light;
+      // Match the document behind Safari to the same eased black overlay.
+      const base=getComputedStyle(root).backgroundColor;
+      const rgb=base.match(/\d+/g).slice(0,3).map(Number);
+      let light,frame,restored=false;
+      function syncTint(progress){
+        const factor=.19+.81*progress;
+        applyTint('rgb('+rgb.map(v=>Math.round(v*factor)).join(',')+')');
+      }
+      syncTint(0);
+      function restore(){
+        if(restored)return;
+        restored=true;
+        cancelAnimationFrame(frame);
+        shade.remove();
+        applyTint(base);
+      }
       function interrupt(){
         delete touch.startWake;
         touch.classList.remove('wakeStart');
         tracks.forEach(track=>track.cancel());
         light?.remove();
-        shade.remove();
+        restore();
       }
       touch.addEventListener('pointerdown',interrupt,{once:true,capture:true});
       touch.startWake=()=>{
         if(!touch.classList.contains('wakeStart'))return;
         touch.classList.remove('wakeStart');
-        if(reduced.matches||!touch.animate){shade.remove();return}
+        if(reduced.matches||!touch.animate){interrupt();return}
         const ease='cubic-bezier(.18,.72,.24,1)';
         const animate=(el,frames,duration=2240,delay=0,easing=ease)=>{
           if(el)tracks.push(el.animate(frames,{duration,delay,easing,fill:'backwards'}));
         };
         const time=lock.querySelector('time');
         animate(shade,[{opacity:.81},{opacity:0}],1200);
-        tracks[0].finished.then(()=>shade.remove(),()=>shade.remove());
+        const wake=tracks[0];
+        function followWake(){
+          if(restored)return;
+          const progress=wake.effect.getComputedTiming().progress;
+          if(progress!=null)syncTint(progress);
+          frame=requestAnimationFrame(followWake);
+        }
+        frame=requestAnimationFrame(followWake);
+        wake.finished.then(restore,restore);
         animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)'},{filter:'blur(0px)'}]);
         animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}]);
         const mask=time.querySelector('.frostWindow');
