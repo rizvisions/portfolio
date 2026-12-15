@@ -428,6 +428,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
     if(first?.classList.contains('wakeStart')&&!reduced.matches){
       touch.classList.add('wakeStart');
+      const shade=document.createElement('div');
+      shade.className='wakeShade';
+      touch.append(shade);
       const tracks=[];
       let light;
       function interrupt(){
@@ -435,18 +438,20 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         touch.classList.remove('wakeStart');
         tracks.forEach(track=>track.cancel());
         light?.remove();
+        shade.remove();
       }
       touch.addEventListener('pointerdown',interrupt,{once:true,capture:true});
       touch.startWake=()=>{
         if(!touch.classList.contains('wakeStart'))return;
         touch.classList.remove('wakeStart');
-        if(reduced.matches||!touch.animate)return;
+        if(reduced.matches||!touch.animate){shade.remove();return}
         const ease='cubic-bezier(.18,.72,.24,1)';
         const animate=(el,frames,duration=2240,delay=0,easing=ease)=>{
           if(el)tracks.push(el.animate(frames,{duration,delay,easing,fill:'backwards'}));
         };
         const time=lock.querySelector('time');
-        animate(touch,[{filter:'brightness(.19)'},{filter:'brightness(1)'}],1200);
+        animate(shade,[{opacity:.81},{opacity:0}],1200);
+        tracks[0].finished.then(()=>shade.remove(),()=>shade.remove());
         animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)'},{filter:'blur(0px)'}]);
         animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}]);
         const mask=time.querySelector('.frostWindow');
