@@ -447,7 +447,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
         };
         const time=lock.querySelector('time');
         animate(touch,[{filter:'brightness(.19)'},{filter:'brightness(1)'}],1200);
-        animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)',scale:'1.09'},{filter:'blur(0px)',scale:'1'}]);
+        animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)'},{filter:'blur(0px)'}]);
         animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}]);
         const mask=time.querySelector('.frostWindow');
         if(mask){
