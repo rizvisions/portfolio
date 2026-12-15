@@ -28,6 +28,9 @@
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,#os #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
 @media(max-height:490px){#firstPaint>time,#os #lock>time{width:55%;height:46dvh}}
+      .wakeStart{filter:brightness(.19)}
+    .wakeStart .glassFilm{filter:blur(17px);scale:1.09}
+    .wakeStart time[data-frost]{filter:blur(6px);opacity:.32!important}
   </style>
   <script>
     if(matchMedia('(max-width:760px),(max-height:520px) and (pointer:coarse)').matches||location.search==='?phone'){
@@ -337,6 +340,9 @@
   <script>
     if(document.documentElement.dataset.boot==='lock'){
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
+      try{
+        if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&localStorage.getItem('quietMotion')!=='1')node.classList.add('wakeStart');
+      }catch{}
       node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
       const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
       time.dataset.frost='';
@@ -632,7 +638,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=drop02"></script>
+  <script src="phone.js?v=early01"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
