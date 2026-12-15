@@ -484,7 +484,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(document.hidden||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
       captureSurfaces();
       bounce(0,0,()=>{
-        if(++attempt<2&&!interacted)idle=setTimeout(nudge,7400);
+        if(++attempt<2&&!interacted)idle=setTimeout(nudge,5400);
       });
     }
     idle=setTimeout(nudge,2600);
