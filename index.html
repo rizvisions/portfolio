@@ -28,7 +28,10 @@
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,#os #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
 @media(max-height:490px){#firstPaint>time,#os #lock>time{width:55%;height:46dvh}}
-      .wakeStart{filter:brightness(.19)}
+    /* Keep both Safari boundaries at the wallpaper tint throughout Wake. */
+    .wakeShade{position:absolute;inset:0;z-index:10;pointer-events:none;opacity:0;
+      background:linear-gradient(transparent 1%,#0006 5%,#000 12%,#000 88%,#0006 95%,transparent 99%)}
+    .wakeStart>.wakeShade{opacity:.81}
     .wakeStart .glassFilm{filter:blur(17px)}
     .wakeStart time[data-frost]{filter:blur(6px);opacity:.32!important}
   </style>
@@ -351,6 +354,11 @@
         try{scene=initialSatin(node)}catch{node.querySelector('.glassFilm')?.remove()}
       }
       paintDial(time,digits,scene);
+      if(node.classList.contains('wakeStart')){
+        const shade=document.createElement('div');
+        shade.className='wakeShade';
+        node.append(shade);
+      }
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
@@ -638,7 +646,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=early01"></script>
+  <script src="phone.js?v=early02"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>
