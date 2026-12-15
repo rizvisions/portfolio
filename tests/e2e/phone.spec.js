@@ -455,11 +455,20 @@ test('lock resists taps and glides from the release point with registered glass'
   await page.goto('/',{waitUntil:'commit'});
   const boot=page.locator('#firstPaint');
   await expect(boot).toBeVisible();
-  expect(await boot.evaluate(n=>getComputedStyle(n,'::before').backgroundImage)).toContain('repeating-linear-gradient');
+  const first=boot.locator('.glassFilm canvas');
+  await expect(first).toBeVisible();
+  await expect(boot.locator('time .frostSource')).toBeVisible();
+  expect(await first.evaluate(c=>{
+    window.firstFilm=c;
+    const [r,g]=c.getContext('2d').getImageData(65,365,1,1).data;
+    return r-g;
+  })).toBeGreaterThan(45);
+  await info.attach('before-phone-script',{body:await page.screenshot(),contentType:'image/png'});
   resume();
   const lock=page.locator('#lock.ready.reeded');
   await expect(lock).toBeVisible();
   await page.locator('#lock .veil').waitFor({state:'hidden'});
+  expect(await lock.locator('.glassFilm canvas').evaluate(c=>c===window.firstFilm)).toBe(true);
   await info.attach('satin',{body:await page.screenshot(),contentType:'image/png'});
   const pull=async distance=>{
     await page.mouse.move(195,800);await page.mouse.down();
@@ -572,4 +581,28 @@ test('Rise glass stays registered through reversals and relocking',async({page})
   expect(Math.abs((await frost.boundingBox()).y)).toBeLessThan(1);
   await unlock(page);
   await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
+});
+
+test('lock resists taps with a saved layout and missing icon files',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.addInitScript(()=>localStorage.setItem('pocketOrder','about,work,calendar,tiktok,spotify,settings,notes,parker,photos,messages,safari,instagram'));
+  await page.route('**/icons/macos/*.png*',route=>route.abort());
+  let release;
+  const gate=new Promise(done=>release=done);
+  await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
+  await page.goto('/',{waitUntil:'commit'});
+  const dockPink=canvas=>canvas.evaluate(c=>{
+    const [r,g]=c.getContext('2d').getImageData(325,775,1,1).data;
+    return r-g;
+  });
+  const first=page.locator('#firstPaint .glassFilm canvas');
+  await expect(first).toBeVisible();
+  const pink=await dockPink(first);
+  release();
+  expect(pink).toBeGreaterThan(45);
+  const final=page.locator('#lock.ready .glassFilm canvas');
+  await expect(final).toBeVisible();
+  expect(await dockPink(final)).toBeGreaterThan(45);
+  await unlock(page);
 });

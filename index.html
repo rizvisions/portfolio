@@ -8,18 +8,18 @@
     html[data-boot] {background:var(--boot)!important}
     html[data-boot] body {margin:0;background:transparent!important}
     html[data-boot] body>:not(#firstPaint){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
-    :root{--satin-start:repeating-linear-gradient(90deg,#14254108 0px,#ffffff18 2px,transparent 6px,#12274704 11px,#14254108 13px),
-      radial-gradient(ellipse 65% 40% at 30% 24%,#193867ef,transparent),
-      radial-gradient(ellipse 61% 40% at 79% 24%,#17192af2,transparent),
-      radial-gradient(ellipse 38% 28% at 66% 49%,#dc8baf45,transparent),
-      radial-gradient(ellipse 45% 24% at 35% 85%,#52bf9933,transparent)}
     #firstPaint{display:none}
-    #firstPaint:before,#lock .veil:before{content:"";position:absolute;inset:0;background:var(--satin-start);
-      -webkit-mask-image:linear-gradient(transparent,#000 7%,#000 91%,transparent);mask-image:linear-gradient(transparent,#000 7%,#000 91%,transparent)}
-    #firstPaint>*,#firstPaint:after{position:relative}
+    #firstPaint .glassFilm,#firstPaint .glassFilm>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    #firstPaint .glassFilm:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--boot),transparent 6%,transparent 94%,var(--boot))}
+    #firstPaint:before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(transparent,rgba(13,22,42,.35) 12%,rgba(13,22,42,.31) 24%,transparent 50%)}
+    #firstPaint>span,#firstPaint>time,#firstPaint:after{position:relative;z-index:2}
+    #firstPaint .frostWindow{position:absolute;inset:0;overflow:hidden;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+    #firstPaint .frostSource{position:absolute;max-width:none;max-height:none}
+    #firstPaint time>canvas{position:relative}
+    #firstPaint span{color:white;text-shadow:0 1px 10px #0003}
     html[data-boot="lock"] #firstPaint{display:flex;position:fixed;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
       flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
-      color:white;background:var(--boot)}
+      color:var(--handle);background:var(--boot)}
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
@@ -39,7 +39,9 @@
       html.style.setProperty('--handle',color==='#f6f6f5'?'#18181a':'white');
       html.dataset.boot=open?'home':'lock';
       document.querySelector('meta[name=theme-color]').content=color;
-      setTimeout(()=>delete html.dataset.boot,8000);
+      setTimeout(()=>{
+        if(!document.querySelector('#firstPaint .glassFilm'))delete html.dataset.boot;
+      },8000);
     }
   </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">
@@ -65,7 +67,6 @@
   </script>
 </head>
 <body class="focus-pending">
-  <div id="firstPaint" aria-hidden="true"><span></span><time></time></div>
   <script>
 (function(){
   if(!document.documentElement.dataset.boot)return;
@@ -85,7 +86,7 @@
   ].map(d=>new Path2D(d));
   window.paintDial=function(time,digits,film){
     let canvas=time.querySelector(':scope > canvas');
-    if(!canvas){canvas=document.createElement('canvas');time.replaceChildren(canvas)}
+    if(!canvas){canvas=document.createElement('canvas');time.append(canvas)}
     time.setAttribute('aria-label',digits);
     canvas.setAttribute('aria-hidden','true');
     const ratio=Math.min(2.5,devicePixelRatio||1);
@@ -155,15 +156,183 @@
     ctx.drawImage(glass,0,0);
   };
 })();
+
+  // Both paints share one optical pass and the same clock mask.
+  function renderSatin(ctx,canvas,w,h){
+      // Three box passes approximate Satin's 3.2 x 17 CSS px Gaussian.
+      // Average every row before refraction so thin white strokes never
+      // turn into entire columns when Safari changes the viewport height.
+      const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+      const scratch=new Uint8ClampedArray(data.length);
+      function blur(src,dst,length,lines,step,stride,radius){
+        const count=2*radius+1;
+        for(let line=0;line<lines;line++){
+          for(let c=0;c<3;c++){
+            const start=line*stride+c;
+            let sum=src[start]*(radius+1);
+            for(let i=1;i<=radius;i++)sum+=src[start+Math.min(i,length-1)*step];
+            for(let i=0;i<length;i++){
+              dst[start+i*step]=sum/count;
+              sum+=src[start+Math.min(length-1,i+radius+1)*step]-src[start+Math.max(0,i-radius)*step];
+            }
+          }
+        }
+      }
+      for(let pass=0;pass<3;pass++){
+        blur(data,scratch,w,h,4,w*4,pass===0?2:3);
+        blur(scratch,data,h,w,w*4,4,pass===0?16:17);
+      }
+      // Bake the original Satin field, saturation and soft-light blend once.
+      // The compositor only moves the resulting bitmap during the gesture.
+      canvas.width=w;canvas.height=h;
+      const out=canvas.getContext('2d'),frame=out.createImageData(w,h);
+      const dest=frame.data,ribs=Math.round(w/13);
+      const field=Array.from({length:w},(_,x)=>{
+        const a=2*Math.PI*(x+.5)*ribs/w;
+        const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
+        return {dx:-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy:.65*Math.cos(a),
+          shine:(light>dark?1:-1)*Math.abs(58*light-30*dark)/255};
+      });
+      const rgb=new Float32Array(3);
+      for(let y=0;y<h;y++){
+        const v=(y+.5)/h,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
+        for(let x=0;x<w;x++){
+          const {dx,dy,shine}=field[x],i=4*(y*w+x);
+          const u=Math.max(0,Math.min(w-1,x+dx*strength));
+          const t=Math.max(0,Math.min(h-1,y+dy*strength));
+          const left=Math.floor(u),top=Math.floor(t),fx=u-left,fy=t-top;
+          const p=4*(top*w+left),q=p+(left<w-1?4:0),row=top<h-1?w*4:0;
+          for(let c=0;c<3;c++){
+            rgb[c]=((1-fy)*(data[p+c]*(1-fx)+data[q+c]*fx)+
+              fy*(data[p+row+c]*(1-fx)+data[q+row+c]*fx))/255;
+          }
+          const luma=.213*rgb[0]+.715*rgb[1]+.072*rgb[2];
+          for(let c=0;c<3;c++){
+            const base=Math.max(0,Math.min(1,luma+1.32*(rgb[c]-luma)));
+            const highlight=base<=.25?((16*base-12)*base+4)*base:Math.sqrt(base);
+            const delta=shine>0?highlight-base:base*(1-base);
+            dest[i+c]=255*(base+shine*strength*delta);
+          }
+          dest[i+3]=255;
+        }
+      }
+      out.putImageData(frame,0,0);
+  }
+  // A widget opts in with data-frost. Its aperture travels with the pane while the texture stays put.
+  function frostWidgets(lock,scene){
+    const sample=document.createElement('canvas');
+    sample.width=Math.ceil(scene.width/8);sample.height=Math.ceil(scene.height/9);
+    const c=sample.getContext('2d');c.imageSmoothingQuality='high';
+    c.drawImage(scene,0,0,sample.width,sample.height);
+    const base=lock.getBoundingClientRect();
+    for(const widget of lock.querySelectorAll('[data-frost]')){
+      let aperture=widget.querySelector(':scope > .frostWindow');
+      if(!aperture){
+        aperture=document.createElement('i');aperture.className='frostWindow';
+        aperture.setAttribute('aria-hidden','true');
+        widget.prepend(aperture);
+        const source=document.createElement('canvas');source.className='frostSource';
+        aperture.append(source);
+      }
+      const source=aperture.firstElementChild,rect=aperture.getBoundingClientRect();
+      source.width=sample.width;source.height=sample.height;
+      source.getContext('2d').drawImage(sample,0,0);
+      Object.assign(source.style,{left:(base.left-rect.left)+'px',top:(base.top-rect.top)+'px',
+        width:scene.width+'px',height:scene.height+'px'});
+    }
+  }
+
+  // Tiny 12x12 RGBA samples of the launcher artwork. No image decoding or network.
+  function swatch(bytes){
+    const c=document.createElement('canvas');c.width=c.height=12;
+    const g=c.getContext('2d'),im=g.createImageData(12,12);
+    im.data.set(Uint8ClampedArray.from(atob(bytes),ch=>ch.charCodeAt(0)));
+    g.putImageData(im,0,0);return c;
+  }
+  function initialSatin(node){
+    const w=node.clientWidth,h=node.clientHeight;
+    const source=document.createElement('canvas');source.width=w;source.height=h;
+    const ctx=source.getContext('2d',{willReadFrequently:true});
+    const wall=getComputedStyle(node).backgroundColor;
+    ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
+    const ids='about work calendar tiktok instagram settings notes parker photos messages safari spotify'.split(' ');
+    const samples=[
+      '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',
+      'jn/RAI5/0QKOf9EljX7QPo1+0D+NftA/jn/RP45/0T+Of9E+jn/RJo5/0QKOf9EAjn/RAY5/0WONftDdjn/S8JKD1PCPf9Pwjn7S8I1+0fCOf9Dwjn/R3Y5/0WWOf9EBjn/RJY1+0NuPgNL/kIS6/3dwi/+PhbH/k4e//5SF0/+Of9H/jX7Q/45/0dyOf9Enjn/RPo1+0e+WiND/TUpT/wAAAP8VFBP/JiQl/3BqgP+Uh8T/jn/R/41+0PCOf9FAjn/RP41+0fCXidD/WVZb/yIhHv8uLSn/NDMv/wsLCP9bVmX/lYbS/41+0fGOf9FBjn/RP41+0PCWh9L/dG94/4mFev+fmo//l5OH/4B9c/9dWV3/l4rP/41+0fGOf9FBjn/RP41+0PCQgdL/pJyu/7m1pf/Ry7v/4dvK/725qf+QipL/lYfS/41+0PGOf9FBjn/RP41+0PCPgNH/sam9/6qll/96d27/3NbF/9bRv/+knar/koPR/41+0PGOf9FBjn/RPo1+0O+PgNH/qJ+6/4WCdv+QjID/4tzJ/7+4uf+YjMr/jn7R/41+0PCOf9FAjn/RJo5/0duNftH/lYfO/7Cnvf/Du7//sKi9/5mMy/+OftH/jX7Q/45/0d2Of9Eojn/RAY5/0WWOf9DejX7R8ZCB0fGShM/xj4DR8Y1+0fGNftDxjn/R345/0WaOf9EBjn/RAI5/0QKOf9Enjn/RQY1+0EGMfdBBjX7QQY5/0UGOf9FBjn/RKI5/0QOOf9EA',
+      '/f39AP7+/gD9/f0X/v7+Kf///yn///8p////Kf///yn9/f0p/Pz8F/z8/AD8/PwA////AP7+/lD+/v7N/v7+4/7+/uP+9OXj/vTk4/7+/uP+/v/j/v7+zf7+/lD///8A/Pz8F/39/cz9/Pz//eTn//3e0f/+qkL//qdA//3sv//99tH//f37//39/cz6+voX/Pz8KPv9/eP74uT//nJ7//xnXP/6dwr/+oQE//y7E///0CH//PPO//v7/uP6+voo+/v7Kfn6+uP51OL/+2B6//dHT//vTg//7HQB/+apAP/ixBH/6+24//n5++P6+vop+f/7Kffo8+P3ftT/8Uiq/+Qxdv/zgIP/1rZO/4GcA/92tgT/kdE8/+nx3OP9+v8p9/75KfXm8eP1itT/3VnM/6wyxv+dgNv/Xq2L/yGPFf9ethr/mtNL/+bv2eP8+P8p9fX1KfPz8uPn1O3/rnfh/4Vd1v8xVsX/C2yR/xOSXP86rWb/x+LG//Ty8+P19fUp8fHxKPDx8OPi3O7/r5Hl/5CE4P9Df+L/M4bQ/zymjv9Qt4n/yeLY//Lw8ePy8vIo7+/vF+3t7czs6+3/4Nnr/87R7P9zqu7/cajt/7vX2//K4db/6evr/+7u7szx8fEX4eHhAO3t7VDs7OzN7e3s4+3t7OPY4ezj1+Ds4+3s7ePu7e7j7e3tze/v71Dc3NwA8PDwAPLy8gDs7OwX7e3tKe7u7in18u4p9vPuKfDv7ynv7+8p7+/vF/j4+AD19fUA',
+      'kPyjAJz+rQB4940Xa/WCKWb0fSlj9HspX/R3KVrzcylY83EpWvVzF2D7egBe+XgAANkSAGPze1Ba8HPNV/Bw41TvbuNT72zjUu9r41PvbONU723jVPBuzVXxb1BC31oAdPSKF1ftb8xP62j/UOtp/2fuff9/8ZH/fvGR/2fuff9Q62n/T+to/1HtasxV8W8XZO57KE7nZ+NS52r/pPOx/+j86//3/fn/9/35/+f76/+i8q//UeZp/0vnZONP6mgoWOdwKUbhYOON7J3/8/31//X89v/z/PX/8/z1//X89v/z/fX/ieua/0PgXeNJ5GIpT+FoKUTcXuOy8b3/6Pnr/+T45//k+Of/5Pjn/+T45//o+uv/re+5/0HbW+NC3l0pRtpfKT3WV+Oc6qr/0/TZ/9Dy1f/Q8tb/0PLW/9Dy1f/U9Nn/l+il/zrVVeNB2lspPNNWKTPPTuNg2XX/ue7C/7rswv+468H/uOvB/7rsw/+v67n/V9Zt/zTPT+NC1VspNM1OKC7JSeNHz17/gN6Q/4DdkP+Q4Z7/kOGd/37cjv9Oz2T/LshI/zLLTONE0lwoMctLFyrERcwtxEf/K8NG/yrDRP8xxEr/MMRK/ynDRP8nwkL/KcND/zDGSsxN1GQXEKwsACnDQ1AmwUHNJsBB4ybAQeMlwEDjJsBB4yfBQuMpwUPjLMNGzTbIT1AAkAAAMctLADPNTQAsxkYXKsRFKSnDRCkpw0QpLcRHKTPHTSk7ylQpSNBfF27hgQBh23YA',
+      '+/v7AP///wD9/f0L/v7+Iv7+/in///8p////Kf7+/in+/v4i/v7+C////wD7+/sA/v7+AP7+/jH+/v6y///+3vn9/uPs+f7j6/n+4/n9/uP///7e/v7+sv7+/jH+/v4A/f39Cv7+/rL+/v7/2/P9/53c+/+B0Pn/gM/5/5rb/P/Y8f3//f7+//7+/rL9/f0K/f39Iv38/N3Y7/v/esr5/1u59v9UtvX/Urj4/2us5P+Krtv/0+z7//38/N39/f0i/v38KPT4+eOSz/n/Uq/3/0iq9v9HqfX/c43K/6Nkk/9hn+L/jMv6//L2+eP//fwo///7KeLv+ONst/n/QZ73/zye+P9/m9j/0Edp/2Z7x/8/oPn/aLP4/93r+OP///sp///6Kd/r9uNiqvn/M4/4/12o+f/C1fL/cIrV/zCM9/82kfj/Xqf4/9jn9uP///op+/r4KOzw8+N5sfj/RZP6/4S4+f9Ol/j/JYH7/yeB+v80ifr/c6z3/+jt8+P9+/ko9/f3IvPy8N3A1fL/YJ/5/zmG+P8gd/r/I3n6/yt++/9Kkfn/udDx//Ly8d34+Pgi+fn5CvDw8LLt7e3/utDw/2mh9v9Jj/n/SY74/2eg9v+0zPD/6+zt//Hx8bL8/PwK7e3tAPHx8THu7u6y7+7t3uPn7uPN2+/jzNrv4+Hm7uPv7u3e7+/vsvPz8zHu7u4A/v7+AOzs7AD29vYL8/PzIvf18yn++/Mp/vv0Kfr49Sn29vYi+fn5C/Dw8AD+/v4A',
+      'GxQTABoTEgAbFBMLGxQTHxsSEicaDA8nGgwPJxsSEicbFBMfGxQTCxkTEQAbFBMAGhMSABsUEzsbExO3GhES2xsWFOEbJhrhGyYa4RsWFOEaERLbGxMTtxsUEzwaExIAGxQTChsTE7YaEhL/Gzoi/xyQRf8cuVX/HLhV/xyPRf8bOiL/GhIS/xsTE7gbFBMLGxQTHxoREtobOiL/HLlW/hzUYP4czl7+HNNg/h3dZP4cvlf+Gzoi/xoREtwbFBMhGxISJhsWFOEcj0T/HJVH/htjM/4bZDP+G2U0/htyOf4cq1D+HI5E/xsWFOMaEhIoGgwPJxsmGuEcuVX/HKpP/ht2Ov0cdzv+HHs8/hx9Pf4cjUP+HLJT/xsmGuMaDBApGgwPJxsmGuEcuVb/HLlV/hyAPv4cgT/9HH49/ht2Ov4cu1b+HLpW/xsmGuMaDBApGxISJhsWFOEckEX/HMpc/hyeSv4cokz+HJNG/hyWR/4c12L+HJBF/xsWFOMaEhIoGxQTHxoREtsbOSL/HLtW/h3gZf4d32X/Hd1k/hzXYv4cu1b+Gzoi/xoREtwbFBMhGxQTCxsTE7YaEhL/Gzoi/xyQRf8cuFX/HLhV/xyQRf8bOiL/GhIS/xsTE7kbFBMMGhMSABsUEzwbExO5GhES3RsWFOMbJhrjGyYa4xsWFOMaERLdGxMTuhsUEz4aExIAGxQTABcSEQAbFBMMGxQTIRoSEigaDBApGgwQKRoSEigbFBMhGxQTDDojIwAbFBMA'
+    ];
+    const art=new Map(ids.filter(id=>id!=='calendar').map((id,i)=>[id,swatch(samples[i])]));
+    window.riseArtwork=art;
+    let order=ids,still;
+    try{
+      const saved=(localStorage.getItem('pocketOrder')||'').split(',');
+      if(saved.length===ids.length&&ids.every(id=>saved.includes(id)))order=saved;
+      const last=JSON.parse(localStorage.getItem('riseWidget'));
+      if(last?.pixels?.length===768&&Date.now()-last.at<86400000)still=swatch(last.pixels);
+    }catch{}
+    function tile(x,y,a,b,r,fill,image){
+      ctx.save();ctx.beginPath();ctx.roundRect(x,y,a,b,r);ctx.clip();
+      if(fill){ctx.fillStyle=fill;ctx.fillRect(x,y,a,b)}
+      if(image)ctx.drawImage(image,x,y,a,b);
+      ctx.restore();
+    }
+    // Match the safe areas, stack and dock before the launcher CSS arrives.
+    const style=getComputedStyle(node),bottom=parseFloat(style.paddingBottom);
+    const top=Math.max(32,parseFloat(style.paddingTop)-h*.07+16);
+    const stack=Math.min(.89*w,392),size=stack*.94*.47;
+    if(h>500){
+      const sky=ctx.createLinearGradient(0,0,0,h*.3);
+      sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
+      tile(w/2-stack*.47,top,size,size,26,sky);
+      tile(w/2+stack*.47-size,top,size,size,26,'#283345',still);
+    }
+    const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
+    const icon=clamp(62,innerWidth*.19,80),gap=clamp(16,innerHeight*.03,32);
+    const row=h>500?top+size+clamp(20,h*.04,40):10;
+    const dock=w*.93,dy=Math.max(row+2*(icon+16)+gap+14,h-bottom-27-icon);
+    const tint={'rgb(15, 16, 18)':'#404044ad','rgb(61, 16, 28)':'#692639a8','rgb(14, 48, 35)':'#255e45ab'};
+    tile((w-dock)/2,dy,dock,icon+14,36,tint[wall]||'#ffffffc2');
+    order.forEach((id,i)=>{
+      const a=id==='calendar'||id==='tiktok'?clamp(51,innerWidth*.155,65):icon;
+      const x=w/2+(i%4-1.5)*(i<8?stack:dock-14)/4-a/2;
+      const y=(i>=8?dy+7:row+(i>=4?icon+16+gap:0))+(icon-a)/2;
+      tile(x,y,a,a,15,id==='calendar'?'white':null,art.get(id));
+      if(id==='calendar'){
+        ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='bold 30px sans-serif';
+        ctx.fillText(new Date().getDate(),x+a/2,y+a*.8);
+      }
+    });
+    const film=document.createElement('div'),canvas=document.createElement('canvas');
+    film.className='glassFilm';film.append(canvas);
+    renderSatin(ctx,canvas,w,h);
+    node.prepend(film);frostWidgets(node,canvas);
+    return canvas;
+  }
+  </script>
+  <div id="firstPaint" aria-hidden="true"><span></span><time></time></div>
+  <script>
     if(document.documentElement.dataset.boot==='lock'){
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
       node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-      time.textContent=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
-      paintDial(time,time.textContent);
+      const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
+      time.dataset.frost='';
+      let scene;
+      if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
+        try{scene=initialSatin(node)}catch{node.querySelector('.glassFilm')?.remove()}
+      }
+      paintDial(time,digits,scene);
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=rise01">
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=instant01">
 
   <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
   <div id="os" class="os" data-wallpaper="grid">
@@ -447,7 +616,7 @@
   <script src="site-content.js?v=1112"></script>
   <script src="war-engine.js?v=1112"></script>
   <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=rise01"></script>
+  <script src="phone.js?v=instant01"></script>
   <script src="app.js?v=os261214f"></script>
 </body>
 </html>

@@ -313,33 +313,10 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
-  // Build one screen-space texture at rest. A lock widget opts in with
-  // data-frost. Its aperture travels with the pane while the texture stays put.
-  function frostWidgets(lock,scene){
-    const sample=document.createElement('canvas');
-    sample.width=Math.ceil(scene.width/8);sample.height=Math.ceil(scene.height/9);
-    const c=sample.getContext('2d');c.imageSmoothingQuality='high';
-    c.drawImage(scene,0,0,sample.width,sample.height);
-    const base=lock.getBoundingClientRect();
-    for(const widget of lock.querySelectorAll('[data-frost]')){
-      let aperture=widget.querySelector(':scope > .frostWindow');
-      if(!aperture){
-        aperture=document.createElement('i');aperture.className='frostWindow';
-        aperture.setAttribute('aria-hidden','true');
-        widget.prepend(aperture);
-        const source=document.createElement('canvas');source.className='frostSource';
-        aperture.append(source);
-      }
-      const source=aperture.firstElementChild,rect=aperture.getBoundingClientRect();
-      source.width=sample.width;source.height=sample.height;
-      source.getContext('2d').drawImage(sample,0,0);
-      Object.assign(source.style,{left:(base.left-rect.left)+'px',top:(base.top-rect.top)+'px',
-        width:scene.width+'px',height:scene.height+'px'});
-    }
-  }
   function makePane(lock){
     if(matchMedia('(prefers-reduced-transparency:reduce)').matches)return;
-    const film=document.createElement('div'),canvas=document.createElement('canvas');
+    const film=lock.querySelector('.glassFilm')||document.createElement('div');
+    const canvas=film.querySelector('canvas')||document.createElement('canvas');
     film.className='glassFilm';
     film.setAttribute('aria-hidden','true');
     film.append(canvas);
@@ -353,7 +330,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const colors=getComputedStyle(root);
       ctx.fillStyle=colors.getPropertyValue('--wall-base');
       ctx.fillRect(0,0,w,h);
-      function tile(el,fill,img,radius){
+      function tile(el,fill,img,radius,fallback){
         const rect=el.getBoundingClientRect(),x=rect.left-box.left,y=rect.top-box.top;
         const a=rect.width,b=rect.height;
         if(!a||!b)return;
@@ -365,6 +342,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
           const iw=img.naturalWidth*scale,ih=img.naturalHeight*scale;
           ctx.drawImage(img,x+(a-iw)/2,y+(b-ih)/2,iw,ih);
         }
+        else if(fallback)ctx.drawImage(fallback,x,y,a,b);
         if(el.classList.contains('p-date')){
           ctx.fillStyle='#222';ctx.textAlign='center';ctx.font='bold 30px sans-serif';
           ctx.fillText(el.querySelector('b').textContent,x+a/2,y+b*.8);
@@ -379,66 +357,18 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       tile(q('.p-dock'),colors.getPropertyValue('--dock-glass-top'),null,36);
       for(const button of tilesById.values()){
         const art=button.firstElementChild;
-        tile(art,art.matches('.p-date')?'white':null,art.matches('img')?art:art.querySelector('img'),15);
+        tile(art,art.matches('.p-date')?'white':null,art.matches('img')?art:art.querySelector('img'),15,window.riseArtwork?.get(button.dataset.go));
       }
-      // Three box passes approximate Satin's 3.2 x 17 CSS px Gaussian.
-      // Average every row before refraction so thin white strokes never
-      // turn into entire columns when Safari changes the viewport height.
-      const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
-      const scratch=new Uint8ClampedArray(data.length);
-      function blur(src,dst,length,lines,step,stride,radius){
-        const count=2*radius+1;
-        for(let line=0;line<lines;line++){
-          for(let c=0;c<3;c++){
-            const start=line*stride+c;
-            let sum=src[start]*(radius+1);
-            for(let i=1;i<=radius;i++)sum+=src[start+Math.min(i,length-1)*step];
-            for(let i=0;i<length;i++){
-              dst[start+i*step]=sum/count;
-              sum+=src[start+Math.min(length-1,i+radius+1)*step]-src[start+Math.max(0,i-radius)*step];
-            }
-          }
-        }
+      if(photo?.naturalWidth&&feature.clientWidth){
+        try{
+          const thumb=document.createElement('canvas');thumb.width=thumb.height=12;
+          const g=thumb.getContext('2d'),r=feature.getBoundingClientRect();
+          g.drawImage(source,r.left-box.left,r.top-box.top,r.width,r.height,0,0,12,12);
+          const pixels=btoa(String.fromCharCode(...g.getImageData(0,0,12,12).data));
+          localStorage.setItem('riseWidget',JSON.stringify({at:Date.now(),pixels}));
+        }catch{}
       }
-      for(let pass=0;pass<3;pass++){
-        blur(data,scratch,w,h,4,w*4,pass===0?2:3);
-        blur(scratch,data,h,w,w*4,4,pass===0?16:17);
-      }
-      // Bake the original Satin field, saturation and soft-light blend once.
-      // The compositor only moves the resulting bitmap during the gesture.
-      canvas.width=w;canvas.height=h;
-      const out=canvas.getContext('2d'),frame=out.createImageData(w,h);
-      const dest=frame.data,ribs=Math.round(w/13);
-      const field=Array.from({length:w},(_,x)=>{
-        const a=2*Math.PI*(x+.5)*ribs/w;
-        const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
-        return {dx:-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy:.65*Math.cos(a),
-          shine:(light>dark?1:-1)*Math.abs(58*light-30*dark)/255};
-      });
-      const rgb=new Float32Array(3);
-      for(let y=0;y<h;y++){
-        const v=(y+.5)/h,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
-        for(let x=0;x<w;x++){
-          const {dx,dy,shine}=field[x],i=4*(y*w+x);
-          const u=Math.max(0,Math.min(w-1,x+dx*strength));
-          const t=Math.max(0,Math.min(h-1,y+dy*strength));
-          const left=Math.floor(u),top=Math.floor(t),fx=u-left,fy=t-top;
-          const p=4*(top*w+left),q=p+(left<w-1?4:0),row=top<h-1?w*4:0;
-          for(let c=0;c<3;c++){
-            rgb[c]=((1-fy)*(data[p+c]*(1-fx)+data[q+c]*fx)+
-              fy*(data[p+row+c]*(1-fx)+data[q+row+c]*fx))/255;
-          }
-          const luma=.213*rgb[0]+.715*rgb[1]+.072*rgb[2];
-          for(let c=0;c<3;c++){
-            const base=Math.max(0,Math.min(1,luma+1.32*(rgb[c]-luma)));
-            const highlight=base<=.25?((16*base-12)*base+4)*base:Math.sqrt(base);
-            const delta=shine>0?highlight-base:base*(1-base);
-            dest[i+c]=255*(base+shine*strength*delta);
-          }
-          dest[i+3]=255;
-        }
-      }
-      out.putImageData(frame,0,0);
+      renderSatin(ctx,canvas,w,h);
       frostWidgets(lock,canvas);
       const time=lock.querySelector('time');
       paintDial(time,time.getAttribute('aria-label'),canvas);
@@ -461,6 +391,13 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     lock=document.createElement('button');
     lock.id='lock';lock.setAttribute('aria-label','Unlock');
     lock.innerHTML='<i class="veil"></i><span></span><time data-frost></time><i class="rim"></i>';
+    // Transfer the already-painted nodes, keeping the mask active during slow loads.
+    const first=document.getElementById('firstPaint');
+    if(first?.querySelector('.glassFilm')){
+      lock.querySelector('time').replaceWith(first.querySelector('time'));
+      lock.prepend(first.querySelector('.glassFilm'));
+      lock.classList.add('reeded');
+    }
     function lockTime(){
       const now=new Date();
       lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
@@ -1373,13 +1310,16 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       }).catch(()=>{});
     }
     const timeout=ms=>new Promise(done=>setTimeout(done,ms));
+    const initialLock=lock;
     await Promise.race([Promise.all([decoded,posterReady]),timeout(850)]);
+    if(lock!==initialLock)return;
     if(!locked()||frozen)return;
     frozen=true;
     const surface=lock.parentElement;
     await surface.waitForRest();
     if(!lock.isConnected)return;
-    try{disposeGlass=makePane(lock)}catch{lock.classList.remove('reeded')}
+    if(lock!==initialLock)return;
+    try{disposeGlass=makePane(lock)}catch{if(!lock.querySelector('.glassFilm'))lock.classList.remove('reeded')}
     requestAnimationFrame(()=>requestAnimationFrame(()=>lock.classList.add('ready')));
   }
   reveal();
