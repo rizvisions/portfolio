@@ -10,7 +10,7 @@
     html[data-boot] body>:not(.riseSurface){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
     .riseSurface{display:none}
     html[data-boot="lock"] .riseSurface,body>.riseSurface#unlockSurface{
-      display:block;position:absolute;inset:0;margin:auto;width:100%;max-width:480px;height:100dvh;
+      display:block;position:absolute;inset:0;margin:auto;width:100%;max-width:var(--surface-limit,480px);height:100dvh;
       z-index:30;overflow:hidden;touch-action:none;container-type:inline-size;--wall-base:var(--boot);color:var(--handle)}
     #firstPaint,.riseSurface>#lock{appearance:none;-webkit-appearance:none;border:0;width:100%;margin:0;overflow:hidden;will-change:transform}
     .riseSurface>#lock>time{pointer-events:none}
@@ -22,13 +22,14 @@
     #firstPaint .frostSource{position:absolute;max-width:none;max-height:none}
     #firstPaint time>canvas{position:relative}
     #firstPaint span{color:white;text-shadow:0 1px 10px #0003}
-    html[data-boot="lock"] #firstPaint{display:flex;position:absolute;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
+    html[data-boot="lock"] #firstPaint{display:flex;position:absolute;inset:0;margin:auto;max-width:var(--surface-limit,480px);height:100dvh;container-type:inline-size;
       flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
       color:var(--handle);background:var(--boot)}
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
 :root{--dial-height:min(48dvh,91cqw);--dial-width:78%;--dial-pad:7dvh}
+    html.tablet{--surface-limit:none;--dial-width:min(72vw,56dvh)}
 #firstPaint>time,:is(#os,#unlockSurface) #lock>time{display:block;flex:none;box-sizing:border-box;width:var(--dial-width);height:var(--dial-height);padding:0;opacity:1;margin:1.1dvh 0 0;line-height:0;position:relative}
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,:is(#os,#unlockSurface) #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
@@ -39,7 +40,9 @@
     .wakeStart time[data-frost]{filter:blur(6px);opacity:.32!important}
   </style>
   <script>
-    if(matchMedia('(max-width:760px),(max-height:520px) and (pointer:coarse)').matches||location.search==='?phone'){
+    window.isTabletOS=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    if(window.isTabletOS)document.documentElement.classList.add('tablet');
+    if(window.isTabletOS||matchMedia('(max-width:760px),(max-height:520px) and (pointer:coarse)').matches||location.search==='?phone'){
       const html=document.documentElement;
       let wallpaper,open;
       try{wallpaper=JSON.parse(localStorage.getItem('rizvisions-os-v10.6'))?.wallpaper;open=sessionStorage.getItem('pocket-open')}catch{}
@@ -49,7 +52,7 @@
       html.dataset.boot=open?'home':'lock';
       let edge=color;
       try{
-        if(!open&&html.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&localStorage.getItem('quietMotion')!=='1'){
+        if(!open&&html.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
           const rgb=color.slice(1).match(/../g).map(v=>Math.round(parseInt(v,16)*.06));
           edge='rgb('+rgb.join(',')+')';
           html.style.setProperty('--wake-edge',edge);
@@ -97,7 +100,7 @@
 <body class="focus-pending">
   <script>
 (function(){
-  if(!document.documentElement.dataset.boot)return;
+
   // Centerlines, with independent horizontal and vertical metrics. A one
   // occupies less room, and the colon dots stay circular at every height.
   const paths=[
@@ -323,7 +326,7 @@
     // Match the safe areas, stack and dock before the launcher CSS arrives.
     const style=getComputedStyle(node),bottom=parseFloat(style.paddingBottom);
     const top=Math.max(32,parseFloat(style.paddingTop)-h*.07+16);
-    const stack=Math.min(.89*w,392),size=stack*.94*.47;
+    const stack=Math.min(.89*w,window.isTabletOS?Math.min(570,h*.55):392),size=stack*.94*.47;
     if(h>500){
       const sky=ctx.createLinearGradient(0,0,0,h*.3);
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
@@ -333,7 +336,7 @@
     const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
     const icon=clamp(62,innerWidth*.19,80),gap=clamp(16,innerHeight*.03,32);
     const row=h>500?top+size+clamp(20,h*.04,40):10;
-    const dock=w*.93,dy=Math.max(row+2*(icon+16)+gap+14,h-bottom-27-icon);
+    const dock=window.isTabletOS?Math.min(560,w*.93):w*.93,dy=Math.max(row+2*(icon+16)+gap+14,h-bottom-27-icon);
     const tint={'rgb(15, 16, 18)':'#404044ad','rgb(61, 16, 28)':'#692639a8','rgb(14, 48, 35)':'#255e45ab'};
     tile((w-dock)/2,dy,dock,icon+14,36,tint[wall]||'#ffffffc2');
     order.forEach((id,i)=>{
@@ -443,10 +446,14 @@
       }
     }
   </script>
-  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=os261214f" />
+  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=satin261215" />
   <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=drop01">
 
-  <div class="focus-intro" id="focusIntro" aria-hidden="true"></div>
+  <button type="button" class="focus-intro" id="focusIntro">
+    <span class="desk-date"></span>
+    <span class="desk-digits"><i class="frostWindow"></i></span>
+    <span class="desk-login"><img src="assets/icons/macos/rizvisions.png" alt="" draggable="false"><strong>Rizvisions</strong><small>Click to enter</small></span>
+  </button>
   <div id="os" class="os" data-wallpaper="grid">
     <header class="menu-bar" aria-label="Menu bar">
       <div class="menu-left">
@@ -455,16 +462,13 @@
         </button>
         <span class="active-app-name" id="activeAppName">Rizvisions</span>
         <button class="menu-trigger" data-menu="file-menu">File</button>
-        <button class="menu-trigger" data-menu="edit-menu">Edit</button>
         <button class="menu-trigger" data-menu="view-menu">View</button>
         <button class="menu-trigger" data-menu="go-menu">Go</button>
         <button class="menu-trigger" data-menu="window-menu">Window</button>
         <button class="menu-trigger" data-menu="help-menu">Help</button>
       </div>
       <div class="menu-right">
-        <button class="status-button" id="spotlightButton" aria-label="Spotlight Search" title="Spotlight Search (⌘ Space)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"></circle><path d="m15 15 4.7 4.7"></path></svg>
-        </button>
+
         <button class="status-item control-center" id="controlCenterButton" aria-label="Control Center">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M8 14v6"/></svg>
         </button>
@@ -480,18 +484,10 @@
       <button role="menuitem" data-action="reset-os">Reset Rizvisions…</button>
     </div>
     <div class="menu-popover" id="file-menu" role="menu">
-      <button role="menuitem" data-app="work">New Finder Window <kbd>⌘N</kbd></button>
-      <button role="menuitem" data-app="notes">New Note <kbd>⌘⇧N</kbd></button>
+
+      <button role="menuitem" data-action="new-note">New Note <kbd>⌘⇧N</kbd></button>
       <div class="menu-separator"></div>
       <button role="menuitem" data-action="close-active">Close Window <kbd>⌘W</kbd></button>
-    </div>
-    <div class="menu-popover" id="edit-menu" role="menu">
-      <button role="menuitem" disabled>Undo <kbd>⌘Z</kbd></button>
-      <button role="menuitem" disabled>Redo <kbd>⇧⌘Z</kbd></button>
-      <div class="menu-separator"></div>
-      <button role="menuitem" disabled>Cut <kbd>⌘X</kbd></button>
-      <button role="menuitem" disabled>Copy <kbd>⌘C</kbd></button>
-      <button role="menuitem" disabled>Paste <kbd>⌘V</kbd></button>
     </div>
     <div class="menu-popover" id="view-menu" role="menu">
       <button role="menuitem" data-wallpaper="grid"><span class="menu-check" data-check="grid">✓</span> Light Grid</button>
@@ -509,7 +505,7 @@
       <button role="menuitem" data-app="spotify">Spotify</button>
       <button role="menuitem" data-app="safari">Safari</button>
       <button role="menuitem" data-app="parker">Parker</button>
-      <button role="menuitem" data-app="calendar">Calendar</button>
+      <button role="menuitem" data-app="tiktok">TikTok</button>
       <button role="menuitem" data-app="notes">Notes</button>
       <button role="menuitem" data-app="terminal">Terminal</button>
       <button role="menuitem" data-app="settings">System Settings</button>
@@ -520,7 +516,7 @@
       <div class="menu-separator"></div>
       <button role="menuitem" data-action="tile-left">Tile Left <kbd>⌥⇧←</kbd></button>
       <button role="menuitem" data-action="tile-right">Tile Right <kbd>⌥⇧→</kbd></button>
-      <button role="menuitem" data-action="overview">Window overview <kbd>F3</kbd></button>
+
       <button role="menuitem" data-action="bring-all-front">Bring All to Front</button>
     </div>
     <div class="menu-popover" id="help-menu" role="menu">
@@ -578,9 +574,9 @@
           <span class="desktop-label">Parker</span>
         </button>
 
-        <button class="desktop-item" data-id="calendar" data-app="calendar" data-dock-key="calendar" style="--x: 38%; --y: 57.5%;">
-          <span class="icon-frame"><span class="calendar-icon"><span class="calendar-weekday">MON</span><span class="calendar-day">10</span></span></span>
-          <span class="desktop-label">Calendar</span>
+        <button class="desktop-item" data-id="tiktok" data-app="tiktok" data-dock-key="tiktok" style="--x: 38%; --y: 57.5%;">
+          <span class="icon-frame"><img alt="" draggable="false" id="desktopTikTok"></span>
+          <span class="desktop-label">TikTok</span>
         </button>
         <button class="desktop-item" data-id="notes" data-app="notes" data-dock-key="notes" style="--x: 46%; --y: 57.5%;">
           <span class="icon-frame"><img src="assets/icons/macos/notes.png" alt="" draggable="false" /></span>
@@ -610,10 +606,8 @@
         <button role="menuitem" data-action="pin-icon">Add to Dock</button>
       </div>
       <div class="context-menu" id="desktopContextMenu" role="menu">
-        <button role="menuitem" data-action="overview">Window overview</button>
-        <button role="menuitem" data-action="open-spotlight">Spotlight Search <kbd>⌘Space</kbd></button>
-        <button role="menuitem" data-app="work">New Finder Window</button>
-        <button role="menuitem" data-app="notes">New Note</button>
+
+        <button role="menuitem" data-action="new-note">New Note</button>
         <div class="menu-separator"></div>
         <button role="menuitem" data-action="sort-icons">Sort Icons</button>
         <button role="menuitem" data-action="cycle-wallpaper">Change Wallpaper</button>
@@ -642,7 +636,7 @@
         <button class="cc-focus-row" id="ccFocus" type="button">
           <span class="cc-focus-icon">☾</span><span><strong>Dim widgets &amp; hide badges</strong><small id="ccFocusLabel">Off</small></span><i></i>
         </button>
-        <button type="button" class="cc-focus-row" data-action="overview"><span class="cc-focus-icon" aria-hidden="true"><svg width="21" height="17" viewBox="0 0 21 17" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="8" height="15" rx="2"/><rect x="12" y="1" width="8" height="6" rx="1.5"/><rect x="12" y="10" width="8" height="6" rx="1.5"/></svg></span><span><strong>Window overview</strong><small>See windows &amp; switch desktops</small></span><kbd>F3</kbd></button>
+        <button type="button" class="cc-focus-row" data-action="lock"><span class="cc-focus-icon">◉</span><span><strong>Lock Screen</strong><small>Return to the clock</small></span></button>
         <label class="cc-volume-row"><span>Brightness</span><input type="range" min="42" max="100" id="screenLight"></label>
         <label class="cc-volume-row"><span>Sound</span><input id="volumeSlider" type="range" min="0" max="100" value="54" /></label>
         <div class="cc-section-label">Appearance</div>
@@ -670,17 +664,7 @@
         </section>
       </aside>
 
-      <div class="spotlight-backdrop" id="spotlightBackdrop" aria-hidden="true">
-        <section class="spotlight-panel" role="dialog" aria-modal="true" aria-label="Spotlight Search">
-          <div class="spotlight-search-row">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"></circle><path d="m15 15 4.7 4.7"></path></svg>
-            <input id="spotlightInput" type="search" autocomplete="off" spellcheck="false" placeholder="Spotlight Search" aria-label="Spotlight Search" />
-            <kbd>esc</kbd>
-          </div>
-          <div class="spotlight-results" id="spotlightResults"></div>
-          <footer class="spotlight-footer"><span>↑↓ navigate</span><span>↵ open</span></footer>
-        </section>
-      </div>
+
 
       <div class="quicklook-backdrop" id="quickLookBackdrop" aria-hidden="true" hidden>
         <section class="quicklook-panel"><header><button id="quickLookClose"></button><span id="quickLookTitle"></span></header><img id="quickLookImage" alt=""><footer id="quickLookMeta"></footer><button id="quickLookPrev"></button><button id="quickLookNext"></button></section>
@@ -714,21 +698,21 @@
   </template>
 
   <script>
-    // On mobile media discovery can wait for the SDK without delaying the clock or gestures.
-    if(document.documentElement.dataset.boot){
+
       window.pocketSDK=new Promise(done=>{
         const sdk=document.createElement('script');
         sdk.onload=sdk.onerror=()=>done();
         sdk.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
         document.head.append(sdk);
       });
-    }else document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"><\/script>');
+
   </script>
   <script src="supabase-config.js?v=1112"></script>
   <script src="site-content.js?v=1112"></script>
-  <script src="war-engine.js?v=1112"></script>
-  <script src="terminal-engine.js?v=1112"></script>
-  <script src="phone.js?v=early05"></script>
-  <script src="app.js?v=os261214f"></script>
+
+  <script src="terminal-engine.js?v=satin261215"></script>
+  <script src="phone.js?v=satin261215"></script>
+  <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
+  <script src="app.js?v=satin261215"></script>
 </body>
 </html>

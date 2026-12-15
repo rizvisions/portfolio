@@ -10,7 +10,7 @@ test("opens and closes every desktop app without a page error", async ({ page })
   test.setTimeout(60_000);
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  const appIds = ["about", "work", "settings", "messages", "photos", "instagram", "safari", "parker", "calendar", "notes", "terminal", "spotify"];
+  const appIds = ["about", "work", "settings", "messages", "photos", "instagram", "safari", "notes", "terminal", "spotify"];
 
   for (const appId of appIds) {
     const window = await openDesktopApp(page, appId);
@@ -231,10 +231,8 @@ test("loops videos and remembers the shared mute choice", async ({ page }) => {
   await expect(secondVideo).toHaveJSProperty("muted", true);
 });
 
-test("centers traffic-light symbols and optically sizes Calendar", async ({ page }) => {
-  const calendar = page.locator('.desktop-item[data-id="calendar"] .calendar-icon');
-  await expect(calendar).toHaveCSS("width", "64px");
-  await expect(calendar).toHaveCSS("height", "64px");
+test("centers traffic-light symbols and shows TikTok", async ({ page }) => {
+  await expect(page.locator("#desktopTikTok")).toBeVisible();
 
   const settingsWindow = await openDesktopApp(page, "settings");
   await settingsWindow.locator(".traffic-lights").hover();
@@ -267,26 +265,16 @@ test("shows the selection marquee while dragging on the desktop", async ({ page 
   await expect(page.locator("#selectionRectangle")).toBeHidden();
 });
 
-test('tile, inspect live windows and switch workspaces without closing apps',async({page})=>{
+test('tile without opening a workspace overview',async({page})=>{
   const win=await openDesktopApp(page,'instagram');
   await page.keyboard.press('Alt+Shift+ArrowLeft');
   expect((await win.boundingBox()).width).toBeLessThanOrEqual(page.viewportSize().width/2);
   await page.keyboard.press('F3');
-  await expect(page.locator('#overview .surveyHit')).toHaveCount(1);
-  await page.getByRole('button',{name:'Desktop 2',exact:true}).click();
-  await expect(win).toBeHidden();
-  await page.keyboard.press('F3');
-  await page.getByRole('button',{name:'Desktop 1',exact:true}).click();
-  await expect(win).toBeVisible();
-  await page.keyboard.press('F3');
-  await page.locator('.surveyHit').click();
   await expect(page.locator('#overview')).toHaveCount(0);
 });
 test('control center and desktop icon context actions',async({page})=>{
   await page.locator('#controlCenterButton').click();
-  const overview=page.locator('.cc-focus-row[data-action=overview]');
-  await expect(overview).toContainText('Window overview');
-  expect(await overview.locator('strong').evaluate(n=>n.getBoundingClientRect().width)).toBeGreaterThan(120);
+  await expect(page.locator(".cc-focus-row[data-action=lock]")).toBeVisible();
   await page.locator('#screenLight').press('ArrowLeft');
   expect(await page.locator('#os').evaluate(n=>Number(n.style.getPropertyValue('--dim')))).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
@@ -302,4 +290,47 @@ test('desktop recovers when the versioned stylesheet fails',async({page})=>{
   expect(failed).toBe(true);
   await expect(page.locator('.menu-bar')).toHaveCSS('display','flex');
   await expect(page.locator('.brand-menu img')).toHaveCSS('width','24px');
+});
+
+test('desktop entrance, project navigation and re-lock',async({page})=>{
+  await page.goto('/');
+  const lock=page.locator('#focusIntro');
+  await expect(lock.locator('canvas')).toBeVisible();
+  await expect(lock.locator('.desk-digits')).toHaveAttribute('aria-label',/^\d{1,2}:\d\d$/);
+  await lock.click();
+  await expect(lock).toBeHidden();
+  const finder=await openDesktopApp(page,'work');
+  await expect(finder.locator('[data-finder-media-id],input')).toHaveCount(0);
+  await finder.locator('[data-project=parker]').click();
+  await expect(finder.locator('[data-back-work]')).toBeVisible();
+  await expect(page.locator('.mac-window')).toHaveCount(1);
+  await finder.locator('[data-back-work]').click();
+  await expect(finder.locator('[data-project=parker]')).toBeVisible();
+  await page.locator('#controlCenterButton').click();
+  await page.locator('.cc-focus-row[data-action=lock]').click();
+  await expect(lock).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(lock).toBeHidden();
+  await expect(finder).toBeVisible();
+});
+test('tablet with desktop user agent stays on the touch launcher',async({page})=>{
+  await page.setViewportSize({width:1024,height:768});
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'platform',{value:'MacIntel'});
+    Object.defineProperty(navigator,'maxTouchPoints',{value:5});
+  });
+  await page.goto('/');
+  await expect(page.locator('#os.pocket')).toHaveCSS('width','1024px');
+  await expect(page.locator('#focusIntro')).toBeHidden();
+});
+
+test('File creates a note and Safari filters real destinations',async({page})=>{
+  await page.locator('[data-menu=file-menu]').click();
+  await page.locator('#file-menu [data-action=new-note]').click();
+  await expect(page.locator('[data-note-id]')).toHaveCount(5);
+  await page.locator('[data-app-window=notes] [data-window-action=close]').click();
+  const safari=await openDesktopApp(page,'safari');
+  await safari.locator('[data-filter-links]').fill('tiktok');
+  await expect(safari.locator('.safari-favorites button:visible')).toHaveCount(1);
+  await expect(safari.locator('.safari-favorites button:visible')).toHaveText('TikTok');
 });
