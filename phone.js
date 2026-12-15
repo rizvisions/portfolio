@@ -341,7 +341,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const canvas=film.querySelector('canvas')||document.createElement('canvas');
     film.className='glassFilm';
     film.setAttribute('aria-hidden','true');
-    film.append(canvas);
+    if(!canvas.parentNode)film.append(canvas);
     function render(){
       const box=stage.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height);
       if(!w||!h)return;
@@ -396,7 +396,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       paintDial(time,time.getAttribute('aria-label'),canvas);
     }
     render();
-    lock.prepend(film);lock.classList.add('reeded');
+    if(!film.parentNode)lock.prepend(film);
+    lock.classList.add('reeded');
     let size=stage.clientWidth+":"+stage.clientHeight;
     const resize=new ResizeObserver(async()=>{
       const next=stage.clientWidth+":"+stage.clientHeight;
@@ -410,16 +411,21 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   let lock,relock=false;
   function mountLock(){
-    lock=document.createElement('button');
-    lock.id='lock';lock.setAttribute('aria-label','Unlock');
-    lock.innerHTML='<i class="veil"></i><span></span><time data-frost></time><i class="rim"></i>';
-    // Transfer the already-painted nodes, keeping the mask active during slow loads.
-    const first=document.getElementById('firstPaint');
-    if(first?.querySelector('time[data-frost]'))lock.querySelector('time').replaceWith(first.querySelector('time'));
-    if(first?.querySelector('.glassFilm')){
-      lock.prepend(first.querySelector('.glassFilm'));
-      lock.classList.add('reeded');
+    // The first paint IS the interactive lock. No moving live layers between
+    // stacking contexts while the browser is rendering Wake and Develop.
+    const first=document.querySelector('#firstPaint time[data-frost]')?.parentElement;
+    lock=first||document.createElement('button');
+    const touch=first?.parentElement||document.createElement('div');
+    if(!first){
+      lock.innerHTML='<span></span><time data-frost></time>';
+      touch.append(lock);
+      root.append(touch);
     }
+    touch.id='unlockSurface';
+    lock.id='lock';
+    lock.setAttribute('aria-label','Unlock');
+    lock.insertAdjacentHTML('beforeend','<i class="veil"></i><i class="rim"></i>');
+    if(lock.querySelector('.glassFilm'))lock.classList.add('reeded');
     function lockTime(){
       const now=new Date();
       lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
@@ -427,9 +433,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const time=lock.querySelector('time');
       if(time.getAttribute('aria-label')!==digits)paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
     }
-    const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
+    home.inert=true;root.classList.add('locked');lockTime();
     // Adopt the running entrance without waiting for network or media.
-    first?.adoptWake?.(touch,reduced.matches);
+    first?.connectWake?.(touch,reduced.matches);
     const timer=setInterval(lockTime,10000);
     const rim=lock.querySelector('.rim');
     let drag=null,dist=0,open=false,flight=null,surfaces=[];
@@ -1077,7 +1083,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }catch{}finally{posterDone()}
   }
   async function reveal(){
-    document.querySelector('#firstPaint')?.remove();
+    document.querySelector('#firstPaint')?.parentElement.remove();
     delete document.documentElement.dataset.boot;
     if(!locked())return;
     let cache;
