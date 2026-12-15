@@ -386,10 +386,10 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .prefs{margin:12px 18px;background:#8881;border-radius:20px;padding:0 15px}
 .prefs :is(label,button){display:flex;justify-content:space-between;align-items:center;padding:16px 0;border:none;border-bottom:1px solid var(--hairline);background:none}
 .prefs button{color:var(--accent);border:0}
-.prefs input{appearance:none;background:#8886;width:48px;height:28px;border-radius:22px;padding:3px;margin:0}
-.prefs input:before{content:'';display:block;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 2px 4px #0002}
-.prefs input:checked{background:#34c759}
-.prefs input:checked:before{translate:20px}
+.prefs input:not([switch]){appearance:none;background:#8886;width:48px;height:28px;border-radius:22px;padding:3px;margin:0}
+.prefs input:not([switch]):before{content:'';display:block;width:22px;height:22px;background:white;border-radius:50%;box-shadow:0 2px 4px #0002}
+.prefs input:not([switch]):checked{background:#34c759}
+.prefs input:not([switch]):checked:before{translate:20px}
 #pane[data-page=spotify],#pane #musicHost,#musicHost iframe{background:#121212;color-scheme:dark;border:0;border-radius:0}
 #musicHost iframe{width:calc(100% + 6px);height:calc(100% + 6px);margin:-3px}
 #pane.musicPreview{position:absolute;z-index:12;transform-origin:0 0;border-radius:46px;pointer-events:none;padding:0;box-shadow:none}
@@ -531,3 +531,5 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 
 /* The initial Satin surface is already complete before artwork resolves. */
 #lock.reeded .veil{display:none}
+
+.prefs input[switch]{appearance:auto;margin:0;flex:none;accent-color:#34c759}

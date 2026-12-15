@@ -27,7 +27,9 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   }
   layout((localStorage.getItem('pocketOrder')||'').split(','));
   root.addEventListener('change',e=>{
-    if(e.target.dataset.pref)localStorage.setItem(e.target.dataset.pref,e.target.checked?'1':'0');
+    if(!e.target.dataset.pref)return;
+    localStorage.setItem(e.target.dataset.pref,e.target.checked?'1':'0');
+    pulse(6);
   });
   for(const [id,project] of Object.entries(projects))names[id==='parker'?'job':id]=project.title;
   let moving,blockTap=0;
@@ -64,6 +66,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     m.float.style.transform='translate3d('+dx+'px,'+dy+'px,0) scale(1.12)';
     const i=m.rects.findIndex(r=>e.clientX>=r.left-4&&e.clientX<=r.right+4&&e.clientY>=r.top&&e.clientY<=r.bottom);
     if(i!==m.to){
+      if(i>=0&&i!==m.slots.indexOf(m.node))pulse(5);
       m.to=i;
       const order=m.slots.slice();
       if(i>=0)order.splice(i,0,...order.splice(order.indexOf(m.node),1));
@@ -142,7 +145,19 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   pane.addEventListener('focusin',fitMessages);
   pane.addEventListener('focusout',()=>requestAnimationFrame(fitMessages));
   const stage=q('#stage');
-  const pulse=()=>{if(!reduced.matches)navigator.vibrate?.(9)};
+  // Use native switch interactions on WebKit. App-specific pulses require
+  // the Vibration API and must never prevent navigation if a device rejects one.
+  const canVibrate=typeof navigator.vibrate==='function';
+  const hapticsOn=()=>localStorage.getItem('pocketHaptics')!=='0';
+  function pulse(ms=9){
+    if(!canVibrate||document.hidden||reduced.matches||!hapticsOn())return;
+    try{navigator.vibrate(ms)}catch{}
+  }
+  function preference(key,label,checked,disabled=false){
+    const native='switch' in HTMLInputElement.prototype&&!canVibrate;
+    return '<label>'+label+'<input type="checkbox" role="switch" data-pref="'+key+'"'+
+      (native?' switch':'')+(checked?' checked':'')+(disabled?' disabled':'')+'></label>';
+  }
   function external(url){
     const dest=new URL(url,location.href);
     if(dest.hostname==='heyparker.ai'&&dest.protocol==='https:')return window.open(dest.href,'_blank','noopener,noreferrer');
@@ -294,7 +309,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     switch(page){
       case 'about':return '<img class="p-eye" src="'+icons.about.icon+'" alt="">'+title('Riz Zaheer')+'<small>Chicago, Illinois</small>'+'<p>I live in Chicago, work at Parker, and take my camera everywhere. I’ve been making things under the name Rizvisions since middle school.</p>'+row('work','Selected Work')+row('photos','Photos')+row('messages','Message Riz');
       case 'work':return title('Selected Work')+Object.entries(projects).map(([id,p])=>row(id==='parker'?'job':id,p.title,p.eyebrow)).join('');
-      case 'settings':return title('Settings')+'<div class="prefs"><button data-relock><svg aria-hidden="true" width="18" height="21" viewBox="0 0 18 21" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="9" width="14" height="11" rx="3"/><path d="M5 9V6a4 4 0 0 1 8 0v3M9 13v3"/></svg>Lock Screen</button></div>'+'<h2>Wallpaper</h2>'+'<div class="p-themes">'+Object.entries(themes).map(([id,[name,color]])=>'<button data-color="'+id+'" aria-pressed="'+(state.wallpaper===id)+'"><span style="background-color:'+color+'"></span>'+name+'</button>').join('')+'</div><div class="prefs"><label>Reduce Motion<input type="checkbox" role="switch" data-pref="quietMotion" '+(reduced.matches?'checked':'')+(systemMotion.matches?' disabled':'')+'></label><label>Rotate Photo Widget<input type="checkbox" role="switch" data-pref="autoPicks" '+(autoPicks()?'checked':'')+'></label><button data-reset>Reset Home Screen Layout</button></div>'+row('about','About Rizvisions');
+      case 'settings':return title('Settings')+'<div class="prefs"><button data-relock><svg aria-hidden="true" width="18" height="21" viewBox="0 0 18 21" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="9" width="14" height="11" rx="3"/><path d="M5 9V6a4 4 0 0 1 8 0v3M9 13v3"/></svg>Lock Screen</button></div>'+'<h2>Wallpaper</h2>'+'<div class="p-themes">'+Object.entries(themes).map(([id,[name,color]])=>'<button data-color="'+id+'" aria-pressed="'+(state.wallpaper===id)+'"><span style="background-color:'+color+'"></span>'+name+'</button>').join('')+'</div><div class="prefs">'+
+        preference('quietMotion','Reduce Motion',reduced.matches,systemMotion.matches)+
+        (canVibrate?preference('pocketHaptics','Haptic Feedback',hapticsOn()):'')+
+        preference('autoPicks','Rotate Photo Widget',autoPicks())+
+        '<button data-reset>Reset Home Screen Layout</button></div>'+row('about','About Rizvisions');
       case 'calendar':return calendar();
       case 'notes':return '<input id="findNote" type="search" placeholder="Search notes" aria-label="Search notes">'+renderNotes();
       case 'messages':return renderMessages()
@@ -833,16 +852,35 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       const inset=crop*u+(H-W)*.5*Math.pow(1-u,5);
       const round=radius*u+W*.225*(1-u);
       const dx=x+(m.m41-x)*u;
-      const dy=y+(m.m42-y)*u-Math.min(40,H*.045)*4*u*(1-u);
+      const arc=opening?Math.min(18,Math.abs(y)*.08):Math.min(40,H*.045);
+      const dy=y+(m.m42-y)*u-arc*4*u*(1-u);
       const pos='translate3d('+dx+'px,'+dy+'px,0)';
       const tilt=opening?0:Math.atan2(m.m23,m.m22)*u;
+      // The icon is a square overlay. Only the window should change aspect
+      // ratio. Let its content emerge under the icon as the corners unfold.
+      if(opening&&tile){
+        const fade=Math.max(0,Math.min(1,(u-.07)/.42));
+        const cover=fade*fade*(3-2*fade);
+        const iconScale=1+1.25*(1-Math.exp(-3*u));
+        frames.push({transform:pos+' scale('+s+')',
+          clipPath:'inset('+inset+'px 0 round '+round+'px)',borderRadius:round+'px',
+          opacity:Math.min(1,u/.19)});
+        faces.push({transform:pos+' scale('+iconScale+')',opacity:1-cover});
+        continue;
+      }
       const mix=tile?Math.min(1,Math.max(0,(u-.045)/.35)):1;
       frames.push({transform:pos+' perspective(1250px) rotateX('+tilt+'rad) scale('+s+')',
         clipPath:'inset('+inset+'px 0 round '+round+'px)',borderRadius:round+'px',
         opacity:tile?Math.min(1,mix*3):Math.min(1,u*5)});
       faces.push({transform:pos+' scale('+(w/size)+','+((H-inset*2)*s/size)+')',opacity:1-mix});
     }
-    if(flightFace)flightFace.animate(faces,{...timing,fill:'both'});
+    if(flightFace){
+      const icon=flightFace;
+      const motion=icon.animate(faces,{...timing,fill:'both'});
+      if(opening)motion.onfinish=()=>{
+        if(flightFace===icon){icon.remove();flightFace=null}
+      };
+    }
     return frames;
   }
   const full={transform:'translate3d(0,0,0) scale(1)',clipPath:'inset(0px 0 round 0px)',borderRadius:'0px',opacity:1};
@@ -861,10 +899,11 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     stage.getAnimations().forEach(a=>a.cancel());
     depthEffect(0);
     clearArtwork();
-    const duration=opening?365:398-Math.min(88,speed*39);speed=0;
+    const launching=opening&&!start;
+    const duration=launching?410:opening?365:398-Math.min(88,speed*39);speed=0;
     const sharp={filter:'blur(0px)',transform:'scale(1)'};
     const soft={filter:'blur(8px)',transform:'scale(1.045)'};
-    const timing={duration,easing:opening?'cubic-bezier(.24,.65,.24,1)':'cubic-bezier(.26,.58,.32,1)'};
+    const timing={duration,easing:launching?'cubic-bezier(.29,.47,.25,1)':opening?'cubic-bezier(.24,.65,.24,1)':'cubic-bezier(.26,.58,.32,1)'};
 
     const frames=opening&&start?[start,full]:handoff(opening,start,timing);
     stage.animate(opening?[start?backdrop:sharp,soft]:[backdrop,sharp],{...timing,fill:opening?'forwards':'none'});
@@ -1050,7 +1089,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     const b=e.target.closest('button,[data-external]');
     if(!b||tray.contains(b)||b===switchKey||b===lock)return;
     const d=b.dataset;
-    if(!page)origin=b;
+    if(!page){origin=b;pulse(7)}
 
     if(b===feature){
       if(!shown)return go('photos');
@@ -1059,6 +1098,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     if(b.id==='grab'){
       if(e.detail&&ignoreTap)return;
+      if(!leaving)pulse(7);
       return closeApp();
     }
     if(b.id==='p-back')return history.back();
@@ -1067,7 +1107,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     if(d.go||d.app)return go(d.go||d.app);
     if('relock' in d){relock=true;closeApp();return}
     if('reset' in d){layout([...tilesById.keys()]);localStorage.removeItem('pocketOrder');pulse();b.animate?.([{opacity:.4},{opacity:1}],260);return}
-    if(d.color)return theme(d.color);
+    if(d.color){if(state.wallpaper!==d.color)pulse(6);return theme(d.color)}
     if(d.day||d.month!=null){
       if(d.day)selectedDay=new Date(month.getFullYear(),month.getMonth(),Number(d.day));
       else selectedDay=month=+d.month?new Date(month.getFullYear(),month.getMonth()+Number(d.month),1):new Date();

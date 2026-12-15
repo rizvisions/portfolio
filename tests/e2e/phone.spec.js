@@ -608,3 +608,64 @@ test('lock resists taps with a saved layout and missing icon files',async({page}
   expect(await dockPink(final)).toBeGreaterThan(45);
   await unlock(page);
 });
+
+test('live app opening keeps the icon square and honors the haptic setting',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.addInitScript(()=>{
+    sessionStorage.setItem('pocket-open','1');
+    window.pulses=[];
+    Object.defineProperty(navigator,'vibrate',{value:ms=>{window.pulses.push(ms);return true}});
+  });
+  await page.goto('/');
+  const settings=page.locator('#launcher [data-go=settings]');
+  const samples=await settings.evaluate(button=>{
+    button.click();
+    const pane=document.querySelector('#pane'),icon=document.querySelector('.flightArt');
+    const animations=[pane,icon].map(el=>el.getAnimations()[0]);
+    animations.forEach(a=>a.pause());
+    const values=[0,35,70,110,200,350].map(ms=>{
+      animations.forEach(a=>a.currentTime=ms);
+      const r=icon.getBoundingClientRect();
+      return [r.width/r.height,pane.getBoundingClientRect().width,+getComputedStyle(icon).opacity];
+    });
+    animations.forEach(a=>a.play());
+    return values;
+  });
+  samples.forEach(([ratio,width],i)=>{
+    expect(ratio).toBeCloseTo(1,2);
+    if(i)expect(width).toBeGreaterThan(samples[i-1][1]);
+  });
+  expect(samples[2][2]).toBeGreaterThan(.2);
+  expect(samples.at(-1)[2]).toBe(0);
+  await expect(page.locator('.flightArt')).toHaveCount(0);
+  const toggle=page.getByRole('switch',{name:'Haptic Feedback'});
+  await expect(toggle).toBeChecked();
+  expect(await page.evaluate(()=>window.pulses)).toEqual([7]);
+  await toggle.click();
+  await page.locator('#grab').click();
+  await expect(page.locator('#pane')).toBeHidden();
+  await settings.click();
+  await expect(toggle).not.toBeChecked();
+  expect(await page.evaluate(()=>window.pulses)).toEqual([7]);
+  await toggle.click();
+  expect(await page.evaluate(()=>window.pulses)).toEqual([7,6]);
+});
+
+test('live app opening respects reduced motion without a vibration API',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.addInitScript(()=>{
+    sessionStorage.setItem('pocket-open','1');
+    Object.defineProperty(navigator,'vibrate',{value:undefined});
+  });
+  await page.goto('/');
+  await page.locator('#launcher [data-go=settings]').click();
+  await expect(page.locator('[data-pref=pocketHaptics],.flightArt')).toHaveCount(0);
+  const rotate=page.locator('[data-pref=autoPicks]');
+  expect(await rotate.evaluate(el=>el.hasAttribute('switch')===('switch' in HTMLInputElement.prototype))).toBe(true);
+  await rotate.click();
+  expect(await rotate.evaluate(el=>localStorage.getItem('autoPicks')===(el.checked?'1':'0'))).toBe(true);
+  await page.locator('#grab').click();
+  await expect(page.locator('#pane')).toBeHidden();
+});
