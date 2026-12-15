@@ -666,3 +666,31 @@ test('live app opening respects reduced motion without a vibration API',async({p
   await page.locator('#grab').click();
   await expect(page.locator('#pane')).toBeHidden();
 });
+
+test('Rise glass completes Wake and Develop before a delayed mobile script arrives',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  let release;
+  const gate=new Promise(resolve=>release=resolve);
+  await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
+  await page.addInitScript(()=>{
+    window.entrance=[];
+    const animate=Element.prototype.animate;
+    Element.prototype.animate=function(frames,options){
+      if(this.closest('#firstPaint'))window.entrance.push([options.duration,options.delay]);
+      return animate.call(this,frames,options);
+    };
+  });
+  await page.goto('/',{waitUntil:'commit'});
+  const boot=page.locator('#firstPaint');
+  try{
+    await expect(boot.locator('.glassFilm')).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>window.entrance)).toEqual([[900,0],[1800,0],[1800,0],[680,650]]);
+    await expect(boot.locator('.wakeShade')).toHaveCount(0);
+    await expect(boot.locator('time')).toHaveCSS('filter','none');
+    await expect(boot).toBeVisible();
+  }finally{release()}
+  await expect(page.locator('#lock.ready')).toBeVisible();
+  await expect(page.locator('#unlockSurface .wakeShade')).toHaveCount(0);
+  await expect(page.locator('#lock time')).toHaveCSS('filter','none');
+});

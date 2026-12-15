@@ -415,8 +415,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     lock.innerHTML='<i class="veil"></i><span></span><time data-frost></time><i class="rim"></i>';
     // Transfer the already-painted nodes, keeping the mask active during slow loads.
     const first=document.getElementById('firstPaint');
+    if(first?.querySelector('time[data-frost]'))lock.querySelector('time').replaceWith(first.querySelector('time'));
     if(first?.querySelector('.glassFilm')){
-      lock.querySelector('time').replaceWith(first.querySelector('time'));
       lock.prepend(first.querySelector('.glassFilm'));
       lock.classList.add('reeded');
     }
@@ -428,71 +428,8 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
       if(time.getAttribute('aria-label')!==digits)paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
     }
     const touch=document.createElement('div');touch.id='unlockSurface';touch.append(lock);root.append(touch);home.inert=true;root.classList.add('locked');lockTime();
-    if(first?.classList.contains('wakeStart')&&!reduced.matches){
-      touch.classList.add('wakeStart');
-      const shade=document.createElement('div');
-      shade.className='wakeShade';
-      touch.append(shade);
-      const tracks=[];
-      // Match the document behind Safari to the same eased black overlay.
-      const base=getComputedStyle(root).backgroundColor;
-      const rgb=base.match(/\d+/g).slice(0,3).map(Number);
-      let light,frame,restored=false;
-      function syncTint(progress){
-        const factor=.19+.81*progress;
-        applyTint('rgb('+rgb.map(v=>Math.round(v*factor)).join(',')+')');
-      }
-      syncTint(0);
-      function restore(){
-        if(restored)return;
-        restored=true;
-        cancelAnimationFrame(frame);
-        shade.remove();
-        applyTint(base);
-      }
-      function interrupt(){
-        delete touch.startWake;
-        touch.classList.remove('wakeStart');
-        tracks.forEach(track=>track.cancel());
-        light?.remove();
-        restore();
-      }
-      touch.addEventListener('pointerdown',interrupt,{once:true,capture:true});
-      touch.startWake=()=>{
-        if(!touch.classList.contains('wakeStart'))return;
-        touch.classList.remove('wakeStart');
-        if(reduced.matches||!touch.animate){interrupt();return}
-        const ease='cubic-bezier(.18,.72,.24,1)';
-        const animate=(el,frames,duration=2240,delay=0,easing=ease)=>{
-          if(el)tracks.push(el.animate(frames,{duration,delay,easing,fill:'backwards'}));
-        };
-        const time=lock.querySelector('time');
-        animate(shade,[{opacity:.81},{opacity:0}],1200);
-        const wake=tracks[0];
-        function followWake(){
-          if(restored)return;
-          const progress=wake.effect.getComputedTiming().progress;
-          if(progress!=null)syncTint(progress);
-          frame=requestAnimationFrame(followWake);
-        }
-        frame=requestAnimationFrame(followWake);
-        wake.finished.then(restore,restore);
-        animate(lock.querySelector('.glassFilm'),[{filter:'blur(17px)'},{filter:'blur(0px)'}]);
-        animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}]);
-        const mask=time.querySelector('.frostWindow');
-        if(mask){
-          light=document.createElement('i');
-          light.style.cssText='position:absolute;inset:-40%;pointer-events:none;background:linear-gradient(112deg,transparent 39%,#fff4 46%,#fffffff5 50%,#fffc 51%,#b7dfff38 57%,transparent 62%)';
-          mask.append(light);
-          animate(light,[{transform:'translateX(-72%)'},{transform:'translateX(72%)'}],680,480,'cubic-bezier(.32,.1,.58,.97)');
-          tracks.at(-1).finished.then(()=>light.remove(),()=>light.remove());
-        }
-        Promise.allSettled(tracks.map(a=>a.finished)).then(()=>{
-          touch.removeEventListener('pointerdown',interrupt,true);
-          delete touch.startWake;
-        });
-      };
-    }
+    // Adopt the running entrance without waiting for network or media.
+    first?.adoptWake?.(touch,reduced.matches);
     const timer=setInterval(lockTime,10000);
     const rim=lock.querySelector('.rim');
     let drag=null,dist=0,open=false,flight=null,surfaces=[];
@@ -548,7 +485,7 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     }
     function nudge(){
       if(interacted||drag||flight||open||!touch.isConnected||reduced.matches)return;
-      if(document.hidden||touch.startWake||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
+      if(document.hidden||touch.waking||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
       captureSurfaces();
       bounce(0,0,()=>{
         if(++attempt<2&&!interacted)idle=setTimeout(nudge,5400);
@@ -1167,7 +1104,6 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(lock!==initialLock||!initialLock.isConnected)return;
       initialLock.classList.add('ready');
-      surface.startWake?.();
     }));
   }
   reveal();
