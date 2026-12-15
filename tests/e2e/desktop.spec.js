@@ -323,3 +323,14 @@ test('tablet with desktop user agent stays on the touch launcher',async({page})=
   await expect(page.locator('#os.pocket')).toHaveCSS('width','1024px');
   await expect(page.locator('#focusIntro')).toBeHidden();
 });
+
+test('File creates a note and Safari filters real destinations',async({page})=>{
+  await page.locator('[data-menu=file-menu]').click();
+  await page.locator('#file-menu [data-action=new-note]').click();
+  await expect(page.locator('[data-note-id]')).toHaveCount(5);
+  await page.locator('[data-app-window=notes] [data-window-action=close]').click();
+  const safari=await openDesktopApp(page,'safari');
+  await safari.locator('[data-filter-links]').fill('tiktok');
+  await expect(safari.locator('.safari-favorites button:visible')).toHaveCount(1);
+  await expect(safari.locator('.safari-favorites button:visible')).toHaveText('TikTok');
+});

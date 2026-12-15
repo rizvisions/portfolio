@@ -1,6 +1,6 @@
 // Only app assets; never cache media, API responses, or authenticated pages.
 const cacheName='riz-phone-2';
-const local=new Set(['phone.css','phone.js','app.js','site-content.js','styles.css','war-engine.js','terminal-engine.js']);
+const local=new Set(['phone.css','phone.js','app.js','site-content.js','styles.css','terminal-engine.js']);
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{
   const req=event.request, url=new URL(req.url);

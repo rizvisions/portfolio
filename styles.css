@@ -544,36 +544,6 @@ body.desktop-dragging, body.desktop-dragging * { cursor: grabbing !important; }
 .nc-now-card p { margin: 3px 0 0; color: #75757a; font-size: 11px; }
 .nc-now-card button { position: absolute; right: 13px; top: 50%; transform: translateY(-50%); border: 0; border-radius: 8px; background: #0a84ff; color: #fff; padding: 7px 11px; font-size: 11px; font-weight: 650; }
 
-.spotlight-backdrop {
-  position: fixed; inset: var(--menu-height) 0 0; z-index: 12100; display: grid; place-items: start center;
-  padding-top: clamp(85px, 12vh, 155px); background: rgba(0,0,0,0); opacity: 0; pointer-events: none; transition: opacity .13s ease;
-}
-.spotlight-backdrop.open { opacity: 1; pointer-events: auto; }
-.spotlight-panel {
-  width: min(680px, calc(100vw - 38px)); max-height: min(620px, calc(100vh - 180px)); overflow: hidden;
-  border-radius: 18px; border: 1px solid rgba(255,255,255,.52); background: rgba(239,239,242,.84);
-  box-shadow: 0 34px 100px rgba(0,0,0,.34), 0 8px 26px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.75);
-  backdrop-filter: saturate(180%) blur(38px); -webkit-backdrop-filter: saturate(180%) blur(38px);
-  transform: translateY(-9px) scale(.985); transition: transform .17s cubic-bezier(.2,.85,.25,1);
-}
-.spotlight-backdrop.open .spotlight-panel { transform: translateY(0) scale(1); }
-.spotlight-search-row { height: 72px; display: grid; grid-template-columns: 30px 1fr auto; gap: 9px; align-items: center; padding: 0 20px; border-bottom: 1px solid rgba(0,0,0,.11); }
-.spotlight-search-row svg { width: 25px; height: 25px; fill: none; stroke: #77777c; stroke-width: 1.8; stroke-linecap: round; }
-.spotlight-search-row input { width: 100%; border: 0; outline: 0; background: transparent; color: #1d1d1f; font-size: 27px; font-weight: 300; letter-spacing: -.02em; }
-.spotlight-search-row input::placeholder { color: #8b8b90; }
-.spotlight-search-row kbd { border: 1px solid rgba(0,0,0,.13); border-radius: 5px; padding: 3px 6px; background: rgba(255,255,255,.48); color: #8b8b90; font-family: inherit; font-size: 10px; }
-.spotlight-results { max-height: 448px; overflow: auto; padding: 8px; }
-.spotlight-result { width: 100%; min-height: 59px; border: 0; border-radius: 10px; background: transparent; padding: 7px 10px; display: grid; grid-template-columns: 43px 1fr 24px; gap: 11px; align-items: center; text-align: left; }
-.spotlight-result.active { background: #0a84ff; color: #fff; }
-.spotlight-result img { width: 41px; height: 41px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.16)); }
-.spotlight-result strong, .spotlight-result small { display: block; }
-.spotlight-result strong { font-size: 13px; font-weight: 650; }
-.spotlight-result small { margin-top: 3px; color: #76767b; font-size: 11px; }
-.spotlight-result.active small { color: rgba(255,255,255,.76); }
-.spotlight-result em { font-style: normal; color: #9a9a9e; }
-.spotlight-result.active em { color: #fff; }
-.spotlight-empty { padding: 38px; color: #77777c; text-align: center; font-size: 13px; }
-.spotlight-footer { height: 30px; display: flex; justify-content: flex-end; gap: 15px; align-items: center; padding: 0 13px; border-top: 1px solid rgba(0,0,0,.09); color: #85858a; font-size: 9px; }
 
 .quicklook-backdrop {
   position: fixed; inset: var(--menu-height) 0 0; z-index: 12000; display: grid; place-items: center;
@@ -625,7 +595,6 @@ body.desktop-dragging, body.desktop-dragging * { cursor: grabbing !important; }
 @media (max-width: 760px) {
   .clock-button { min-width: auto; }
   .notification-center { right: 6px; width: calc(100vw - 12px); }
-  .spotlight-backdrop { padding-top: 55px; }
   .quicklook-backdrop { padding: 7px; }
   .quicklook-panel { width: 100%; height: calc(100vh - 50px); }
   .reel-grid { grid-template-columns: 1fr; }
@@ -1700,10 +1669,12 @@ body.desktop-ready .dock-wrap { transition-delay: .2s; }
 .project-nav{padding:14px 22px 14px 142px;display:flex;justify-content:space-between}
 .theme-choice[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
 .mac-window .safari-favorites{grid-template-columns:repeat(6,minmax(0,1fr))}
-.mac-window .safari-address{padding:0 14px;color:inherit}
+.mac-window .safari-address{max-width:58%;margin-inline:auto;padding:0 14px;color:inherit}
 #desktopTikTok,.application-item[data-app=tiktok] img{border-radius:23%;scale:.86}
 html.tablet #os.pocket,html.tablet #firstPaint,html.tablet[data-boot] #firstPaint{max-width:none}
-html.tablet #pane{max-width:840px;margin-inline:auto}
+html.tablet .p-dock{max-width:560px}
+html.tablet :is(#launcher,.glass-launcher) .p-stack{width:min(89%,570px,55dvh);margin-inline:auto}
+html.tablet #pane>.window-body{max-width:880px;margin-inline:auto}
 
 
 /* Desktop defaults now form a centered 4 × 3 field rather than leaning left. */
@@ -2062,35 +2033,6 @@ html.tablet #pane{max-width:840px;margin-inline:auto}
 .os:not([data-wallpaper="grid"]) .notes-format-menu { background: color-mix(in srgb,var(--window-bg) 96%,transparent); color: var(--window-text); }
 .os:not([data-wallpaper="grid"]) .notes-locked-editor input { border-color: var(--hairline); background: var(--window-content); color: var(--window-text); }
 
-/* Calendar — restrained native month view. */
-.calendar-app { height: 100%; min-height: 0; display: grid; grid-template-columns: 210px minmax(0,1fr); background: var(--window-bg); color: var(--window-text); }
-.calendar-sidebar { padding: 18px 12px; border-right: 1px solid var(--hairline); background: color-mix(in srgb,var(--sidebar-surface) 88%,transparent); }
-.calendar-mini-title { padding: 0 8px 17px; font-size: 13px; }
-.calendar-list-title { margin: 8px; color: var(--window-muted); font-size: 10px; font-weight: 720; text-transform: uppercase; letter-spacing: .07em; }
-.calendar-list-row { min-height: 31px; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: 7px; font-size: 12px; }
-.calendar-list-row:hover { background: var(--hover-surface); }
-.calendar-dot { width: 10px; height: 10px; border-radius: 50%; }
-.calendar-dot.personal { background: #ff453a; }
-.calendar-dot.work { background: #0a84ff; }
-.calendar-dot.rizvisions { background: #bf5af2; }
-.calendar-main { min-width: 0; min-height: 0; display: grid; grid-template-rows: 54px 30px minmax(0,1fr); }
-.calendar-toolbar { display: flex; align-items: center; gap: 7px; padding: 0 14px; border-bottom: 1px solid var(--hairline); }
-.calendar-toolbar button { height: 30px; min-width: 30px; border: 1px solid var(--hairline); border-radius: 7px; padding: 0 10px; background: var(--field-surface); color: var(--window-text); font: inherit; font-size: 11px; }
-.calendar-toolbar button.active { background: var(--accent); color: #fff; border-color: transparent; }
-.calendar-toolbar strong { font-size: 15px; }
-.calendar-toolbar-spacer { flex: 1; }
-.calendar-weekdays, .calendar-month-grid { display: grid; grid-template-columns: repeat(7,1fr); }
-.calendar-weekdays { padding: 0 8px; border-bottom: 1px solid var(--hairline); }
-.calendar-weekdays b { align-self: center; padding-right: 6px; color: var(--window-muted); font-size: 9px; font-weight: 700; text-align: right; }
-.calendar-month-grid { min-height: 0; grid-template-rows: repeat(6,1fr); border-left: 1px solid var(--hairline); }
-.calendar-cell { position: relative; display: flex; justify-content: flex-end; padding: 8px; border-right: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); font-size: 11px; }
-.calendar-cell.outside { color: color-mix(in srgb,var(--window-muted) 55%,transparent); }
-.calendar-cell.today { color: #fff; font-weight: 700; }
-.calendar-cell.today::before { content: ""; position: absolute; right: 3px; top: 3px; width: 25px; height: 25px; border-radius: 50%; background: #ff453a; z-index: 0; }
-.calendar-cell.today { z-index: 1; }
-.calendar-cell.today::after { content: attr(data-day); }
-.calendar-cell.today { isolation: isolate; }
-.calendar-cell.today::before { z-index: -1; }
 
 /* Photos 10.6 — chronology first, compact featured strip, no cropping. */
 .photos-app { grid-template-columns: 190px minmax(0,1fr); background: var(--window-bg); }
@@ -3656,15 +3598,7 @@ button.conversation.active { background: #087dff; color: #fff; }
 #dock .dock-item:not(.dragging){margin:0;transform:var(--wave,none);transition:transform .1s ease-out}
 #dock,.os:not(.pocket) :is(.context-menu,.control-center-panel,.menu-popover){backdrop-filter:blur(24px) saturate(155%);-webkit-backdrop-filter:blur(24px) saturate(155%);border:1px solid #ffffff42;box-shadow:inset 0 1px 1px #fff6,inset 0 -1px 1px #0001,0 12px 32px #0002}
 #snapHint{position:absolute;pointer-events:none;z-index:99;background:#adceff55;border-radius:14px;box-shadow:inset 0 0 0 2px #fff9;backdrop-filter:blur(8px)}
-#overview{position:fixed;inset:0;z-index:1000000;background:#0e18291f}
-#overview nav{display:flex;gap:12px;justify-content:center;padding:18px}
-#overview nav button,#overview span{border:1px solid #ffffff50;border-radius:15px;background:#16191fc9;color:white;backdrop-filter:blur(20px);padding:9px 18px;font:550 14px system-ui}
-#overview nav [aria-pressed=true]{background:#1676de}
-#overview .surveyHit{position:absolute;translate:-50% -50%;border-radius:10px;border:none;background:none}
-#overview .surveyHit:is(:hover,:focus-visible){outline:4px solid #3297ff}
-#overview span{position:absolute;top:calc(100% + 6px);left:50%;translate:-50%;white-space:nowrap;padding:5px 13px}
-#windows .mac-window.survey{animation:none;transform:var(--survey);transition:transform .27s cubic-bezier(.2,.8,.25,1);pointer-events:none}
-#windows .mac-window.inactive:not(.survey) .window-title{opacity:.63}
+#windows .mac-window.inactive .window-title{opacity:.63}
 #controlCenterPanel{max-height:calc(100dvh - 70px);overflow:auto}
 @media(prefers-reduced-motion:reduce){#windows .mac-window,#dock .dock-item{animation:none!important;transition:none!important}}
 

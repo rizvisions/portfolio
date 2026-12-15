@@ -10,7 +10,7 @@
     html[data-boot] body>:not(.riseSurface){visibility:hidden!important}html[data-boot] body:before,html[data-boot] body:after{display:none!important}
     .riseSurface{display:none}
     html[data-boot="lock"] .riseSurface,body>.riseSurface#unlockSurface{
-      display:block;position:absolute;inset:0;margin:auto;width:100%;max-width:480px;height:100dvh;
+      display:block;position:absolute;inset:0;margin:auto;width:100%;max-width:var(--surface-limit,480px);height:100dvh;
       z-index:30;overflow:hidden;touch-action:none;container-type:inline-size;--wall-base:var(--boot);color:var(--handle)}
     #firstPaint,.riseSurface>#lock{appearance:none;-webkit-appearance:none;border:0;width:100%;margin:0;overflow:hidden;will-change:transform}
     .riseSurface>#lock>time{pointer-events:none}
@@ -22,13 +22,14 @@
     #firstPaint .frostSource{position:absolute;max-width:none;max-height:none}
     #firstPaint time>canvas{position:relative}
     #firstPaint span{color:white;text-shadow:0 1px 10px #0003}
-    html[data-boot="lock"] #firstPaint{display:flex;position:absolute;inset:0;margin:auto;max-width:480px;height:100dvh;container-type:inline-size;
+    html[data-boot="lock"] #firstPaint{display:flex;position:absolute;inset:0;margin:auto;max-width:var(--surface-limit,480px);height:100dvh;container-type:inline-size;
       flex-direction:column;align-items:center;box-sizing:border-box;padding:calc(env(safe-area-inset-top) + 7dvh) 0 max(12px,env(safe-area-inset-bottom));
       color:var(--handle);background:var(--boot)}
     #firstPaint span{font:590 20px system-ui;letter-spacing:-.04em}
     #firstPaint time{font:600 28vw/.99 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.06em;padding-right:.065em;margin-top:1dvh;opacity:.92}
     #firstPaint:after{content:'';margin-top:auto;width:35%;height:5px;border-radius:10px;background:var(--handle)}
 :root{--dial-height:min(48dvh,91cqw);--dial-width:78%;--dial-pad:7dvh}
+    html.tablet{--surface-limit:none;--dial-width:min(72vw,56dvh)}
 #firstPaint>time,:is(#os,#unlockSurface) #lock>time{display:block;flex:none;box-sizing:border-box;width:var(--dial-width);height:var(--dial-height);padding:0;opacity:1;margin:1.1dvh 0 0;line-height:0;position:relative}
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,:is(#os,#unlockSurface) #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
@@ -325,7 +326,7 @@
     // Match the safe areas, stack and dock before the launcher CSS arrives.
     const style=getComputedStyle(node),bottom=parseFloat(style.paddingBottom);
     const top=Math.max(32,parseFloat(style.paddingTop)-h*.07+16);
-    const stack=Math.min(.89*w,392),size=stack*.94*.47;
+    const stack=Math.min(.89*w,window.isTabletOS?Math.min(570,h*.55):392),size=stack*.94*.47;
     if(h>500){
       const sky=ctx.createLinearGradient(0,0,0,h*.3);
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
@@ -335,7 +336,7 @@
     const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
     const icon=clamp(62,innerWidth*.19,80),gap=clamp(16,innerHeight*.03,32);
     const row=h>500?top+size+clamp(20,h*.04,40):10;
-    const dock=w*.93,dy=Math.max(row+2*(icon+16)+gap+14,h-bottom-27-icon);
+    const dock=window.isTabletOS?Math.min(560,w*.93):w*.93,dy=Math.max(row+2*(icon+16)+gap+14,h-bottom-27-icon);
     const tint={'rgb(15, 16, 18)':'#404044ad','rgb(61, 16, 28)':'#692639a8','rgb(14, 48, 35)':'#255e45ab'};
     tile((w-dock)/2,dy,dock,icon+14,36,tint[wall]||'#ffffffc2');
     order.forEach((id,i)=>{
@@ -461,7 +462,6 @@
         </button>
         <span class="active-app-name" id="activeAppName">Rizvisions</span>
         <button class="menu-trigger" data-menu="file-menu">File</button>
-        <button class="menu-trigger" data-menu="edit-menu">Edit</button>
         <button class="menu-trigger" data-menu="view-menu">View</button>
         <button class="menu-trigger" data-menu="go-menu">Go</button>
         <button class="menu-trigger" data-menu="window-menu">Window</button>
@@ -488,14 +488,6 @@
       <button role="menuitem" data-action="new-note">New Note <kbd>⌘⇧N</kbd></button>
       <div class="menu-separator"></div>
       <button role="menuitem" data-action="close-active">Close Window <kbd>⌘W</kbd></button>
-    </div>
-    <div class="menu-popover" id="edit-menu" role="menu">
-      <button role="menuitem" disabled>Undo <kbd>⌘Z</kbd></button>
-      <button role="menuitem" disabled>Redo <kbd>⇧⌘Z</kbd></button>
-      <div class="menu-separator"></div>
-      <button role="menuitem" disabled>Cut <kbd>⌘X</kbd></button>
-      <button role="menuitem" disabled>Copy <kbd>⌘C</kbd></button>
-      <button role="menuitem" disabled>Paste <kbd>⌘V</kbd></button>
     </div>
     <div class="menu-popover" id="view-menu" role="menu">
       <button role="menuitem" data-wallpaper="grid"><span class="menu-check" data-check="grid">✓</span> Light Grid</button>

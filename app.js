@@ -794,7 +794,7 @@
       document.addEventListener("fullscreenchange", win._fullscreenChangeHandler);
     }
     $(".drag-handle", win).addEventListener("pointerdown", (event) => beginWindowDrag(event, win));
-    $$(".project-nav,.finder-toolbar,.photos-topbar,.photos-viewer-toolbar,.chat-header,.safari-toolbar,.notes-browser-toolbar,.notes-editor-toolbar,.calendar-toolbar", win)
+    $$(".project-nav,.finder-toolbar,.photos-topbar,.photos-viewer-toolbar,.chat-header,.safari-toolbar,.notes-browser-toolbar,.notes-editor-toolbar", win)
       .forEach((surface) => surface.addEventListener("pointerdown", (event) => beginWindowDrag(event, win)));
     $$("[data-resize]", win).forEach((handle) => handle.addEventListener("pointerdown", (event) => beginWindowResize(event, win, handle.dataset.resize, definition)));
   }
@@ -887,7 +887,7 @@
       button.className=`dock-item ${item.kind === "trash" ? "trash-dock" : ""} ${temporary ? "temporary-app" : ""}`;
       button.dataset.dockKey=key; button.dataset.app=item.app; button.dataset.tooltip=item.label;
       const running = item.running || $$(".mac-window", windowsRoot).some((win) => {
-        const id=win.dataset.appWindow; return id===item.app || (item.app==="work" && id.startsWith("project-"));
+        const id=win.dataset.appWindow; return id===item.app;
       });
       button.classList.toggle("running", running);
 

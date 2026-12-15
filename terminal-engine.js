@@ -1,4 +1,4 @@
-/* Local terminal interpreter and WarGames-inspired tic-tac-toe. No network calls. */
+/* Local terminal interpreter. No network calls. */
 (() => {
   "use strict";
   const normalize = (value) => String(value).toLowerCase().replace(/[’']/g, "").replace(/[_-]+/g, " ").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
