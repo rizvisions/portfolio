@@ -528,3 +528,6 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #lock [data-frost]>.frostWindow>.frostSource{position:absolute;max-width:none;max-height:none;will-change:transform;pointer-events:none}
 #lock>time>canvas{position:relative;display:block}
 #lock>time:has(>svg){width:90%}
+
+/* The initial Satin surface is already complete before artwork resolves. */
+#lock.reeded .veil{display:none}
