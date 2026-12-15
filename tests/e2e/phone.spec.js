@@ -134,7 +134,7 @@ test('wallpaper, tint and interrupted home gestures',async({page})=>{
   await expect(pane).toBeHidden();
 });
 
-test('stack gestures, app switcher and draft continuity',async({page})=>{
+test('stack gestures go straight home and preserve drafts',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.goto('/');
@@ -168,14 +168,10 @@ test('stack gestures, app switcher and draft continuity',async({page})=>{
   await expect(grab).toBeVisible();
   await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await swipe(grab,145,true);
-  await expect(page.locator('#recents article')).toHaveCount(2);
-  await expect(page.locator('#recents article').last()).toContainText('Settings');
-  await expect.poll(()=>page.locator('#recents').evaluate(n=>n.scrollWidth-n.scrollLeft-n.clientWidth)).toBeLessThan(3);
-  expect(await page.locator('#recents article').evaluateAll(([a,b])=>a.offsetLeft+a.offsetWidth>b.offsetLeft)).toBe(true);
-  await expect(page.locator('#recents')).not.toContainText('draft stays here');
-  await swipe(page.getByRole('button',{name:'Resume Settings'}),130);
-  await expect(page.locator('#recents article')).toHaveCount(1);
-  await page.getByRole('button',{name:'Resume Messages'}).click();
+  await expect(page.locator('#pane')).toBeHidden();
+  await expect(page.locator('#switchKey,#recents,.pullPrevious')).toHaveCount(0);
+  await page.locator('#launcher [data-go=messages]').click();
+  await page.locator('[data-message-thread=riz]').click();
   await expect(draft).toHaveValue('draft stays here');
   await expect(draft).toBeVisible();
 });
@@ -223,12 +219,11 @@ test('unlock, live widget tracking, neutral materials and external handoff',asyn
   await page.locator('[data-message-thread=studio]').click();
   await expect(page.locator('.chat-body')).toContainText('Which shots');
   await page.locator('#grab').click();
-  await page.locator('#switchKey').click();
-  await expect(page.locator('#recents article')).toHaveCount(3);
-  await expect(page.locator('#stage')).toHaveCSS('filter','blur(7px)');
+  await expect(page.locator('#pane')).toBeHidden();
+  await expect(page.locator('#switchKey,#recents')).toHaveCount(0);
 });
 
-test('Spotify stays mounted until card dismissal, which travels through intermediate frames',async({page})=>{
+test('stack gestures keep Spotify mounted through other apps and relocking',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   let loads=0;
   await page.route('https://open.spotify.com/**',r=>{loads++;return r.fulfill({contentType:'text/html',body:'<p>Player</p>'})});
@@ -248,36 +243,25 @@ test('Spotify stays mounted until card dismissal, which travels through intermed
   await launch('settings');
   await page.locator('#pane').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
   await page.mouse.move(190,820);await page.mouse.down();await page.mouse.move(190,705,{steps:6});
-  await expect.poll(()=>page.locator('#musicHost').evaluate(n=>{
-    const r=n.getBoundingClientRect();return r.left<0&&r.right>20&&r.right<180;
-  })).toBe(true);
+  await expect(page.locator('#musicHost')).toHaveJSProperty('inert',true);
+  await expect(page.locator('.pullPrevious,#recents,#switchKey')).toHaveCount(0);
+  expect((await page.locator('#musicHost').boundingBox()).x).toBeLessThan(-389);
   await page.mouse.move(190,820,{steps:6});await page.mouse.up();
   await expect(page.locator('#pane')).toHaveCSS('transform','none');
   await close();await launch('spotify');
   await expect(player).toHaveAttribute('data-session','playing');
   expect(loads).toBe(1);
-  await close();await page.locator('#switchKey').click();
-  const card=page.locator('#recents article').last();
-  await expect(card).toContainText('Spotify');
-  await expect(page.frameLocator('#musicHost iframe').getByText('Player')).toBeVisible();
+  await close();await launch('settings');
+  await page.locator('[data-relock]').click();
+  await expect(page.locator('#lock.ready')).toBeVisible();
+  await unlock(page);
+  await launch('spotify');
   await expect(player).toHaveAttribute('data-session','playing');
+  await expect(page.frameLocator('#musicHost iframe').getByText('Player')).toBeVisible();
   expect(loads).toBe(1);
-  await page.locator('#recents').evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
-  await expect(page.locator('#musicHost')).toHaveAttribute('inert','');
-  expect(await page.evaluate(()=>!!document.elementFromPoint(190,450).closest('.resume'))).toBeTruthy();
-  const box=await card.boundingBox();
-  await page.mouse.move(190,450);await page.mouse.down();await page.mouse.move(190,350,{steps:8});
-  expect((await card.boundingBox()).y).toBeLessThan(box.y-70);
-  await page.mouse.up();
-  const mid=await card.evaluate(el=>{
-    const motion=el.getAnimations()[0];motion.pause();motion.currentTime=180;
-    const rect=el.getBoundingClientRect();motion.play();return rect.bottom;
-  });
-  expect(mid).toBeGreaterThan(60);expect(mid).toBeLessThan(box.y+box.height-150);
-  await expect(player).toHaveCount(0);
 });
 
-test('Recents renders app content, including posterless media and Spotify',async({page})=>{
+test('apps close directly to a clean home screen without snapshots',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.route('https://open.spotify.com/**',r=>r.fulfill({body:'playlist'}));
@@ -289,26 +273,12 @@ test('Recents renders app content, including posterless media and Spotify',async
     await expect(page.locator('#pane')).toHaveAttribute('data-page',id);
     if(id==='photos')await expect(page.locator('.p-tiles button')).toHaveCount(3);
     await close();
-    await page.locator('#switchKey').click();
-    const preview=page.locator('#recents article').last().locator('.snapshot');
-    await expect(preview).toHaveAttribute('data-page',id);
-    await expect(preview).toBeVisible();
-    if(id!=='spotify')await expect(preview).toHaveText(/\S/);
-    await expect(preview.locator('video,iframe,input,textarea')).toHaveCount(0);
-    if(id==='spotify'){
-      const cards=page.locator('#recents article');
-      expect(await cards.evaluateAll(ns=>ns.every((n,i)=>!i||+n.style.zIndex>+ns[i-1].style.zIndex))).toBe(true);
-      await expect(cards.nth(-2).locator('.scene')).toHaveCSS('clip-path',/path/);
-    }
-    if(id==='spotify')await expect(page.locator('#musicHost.musicPreview iframe')).toBeVisible();
-    if(id==='photos')await expect(preview.locator('.mediaStill')).toHaveCount(3);
-    await page.keyboard.press('Escape');
+    await expect(page.locator('#recents,#switchKey,.snapshot,.pullPrevious')).toHaveCount(0);
   }
   await page.locator('#launcher [data-go=photos]').click();
   await page.locator('.p-tiles button').first().click();
   await expect(page.locator('.p-view video')).toBeVisible();
-  await close();await page.locator('#switchKey').click();
-  await expect(page.locator('.snapshot[data-page=view] strong')).toContainText('Video');
+  await close();
 });
 
 async function unlock(page){
@@ -460,7 +430,7 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(boot.locator('time .frostSource')).toBeVisible();
   expect(await first.evaluate(c=>{
     window.firstFilm=c;
-    const [r,g]=c.getContext('2d').getImageData(65,365,1,1).data;
+    const [r,g]=c.getContext('2d').getImageData(238,365,1,1).data;
     return r-g;
   })).toBeGreaterThan(45);
   // WebKit waits for navigation to finish before screenshotting the page.
@@ -471,6 +441,12 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(lock).toBeVisible();
   await page.locator('#lock .veil').waitFor({state:'hidden'});
   expect(await lock.locator('.glassFilm canvas').evaluate(c=>c===window.firstFilm)).toBe(true);
+  const instagram=await page.locator('#launcher [data-go=instagram] img').boundingBox();
+  expect(instagram.x+instagram.width/2).toBeCloseTo(238,-1);
+  expect(await lock.locator('.glassFilm canvas').evaluate(c=>{
+    const [r,g]=c.getContext('2d').getImageData(238,365,1,1).data;
+    return r-g;
+  })).toBeGreaterThan(45);
   await info.attach('satin',{body:await page.screenshot(),contentType:'image/png'});
   const pull=async distance=>{
     await page.mouse.move(195,800);await page.mouse.down();
@@ -478,7 +454,28 @@ test('lock resists taps and glides from the release point with registered glass'
     await page.waitForTimeout(130);
   };
   await pull(220);
+  await page.evaluate(()=>window.addEventListener('pointerup',()=>{
+    for(const a of document.querySelector('#lock').getAnimations({subtree:true}))a.pause();
+  },{once:true}));
   await page.mouse.up();
+  const rebound=await lock.evaluate(n=>{
+    const tracks=n.getAnimations({subtree:true});
+    const a=tracks.find(m=>m.effect.target===n&&m.effect.getKeyframes()[0].transform);
+    const frames=a.effect.getKeyframes();
+    const result=[24,36,48,60].map(i=>{
+      const t=frames[i].computedOffset*a.effect.getTiming().duration;
+      tracks.forEach(m=>m.currentTime=t);
+      const fixed=[...n.querySelectorAll('.glassFilm,.frostSource')].every(el=>Math.abs(el.getBoundingClientRect().top)<1);
+      return fixed?-n.getBoundingClientRect().top:-999;
+    });
+    tracks.forEach(m=>m.finish());
+    return result;
+  });
+  expect(Math.abs(rebound[0])).toBeLessThan(1);
+  expect(rebound[1]).toBeGreaterThan(20);
+  expect(Math.abs(rebound[2])).toBeLessThan(1);
+  expect(rebound[3]).toBeGreaterThan(2);
+  expect(rebound[3]).toBeLessThan(rebound[1]);
   await expect.poll(async()=>Math.abs(Math.round((await lock.boundingBox()).y))).toBe(0);
   await pull(330);
   expect((await lock.boundingBox()).y).toBeCloseTo(-330,0);
