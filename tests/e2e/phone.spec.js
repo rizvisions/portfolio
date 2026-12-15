@@ -463,8 +463,10 @@ test('lock resists taps and glides from the release point with registered glass'
     const [r,g]=c.getContext('2d').getImageData(65,365,1,1).data;
     return r-g;
   })).toBeGreaterThan(45);
-  await info.attach('before-phone-script',{body:await page.screenshot(),contentType:'image/png'});
+  // WebKit waits for navigation to finish before screenshotting the page.
+  const png=await first.evaluate(c=>c.toDataURL().split(',')[1]);
   resume();
+  await info.attach('before-phone-script',{body:Buffer.from(png,'base64'),contentType:'image/png'});
   const lock=page.locator('#lock.ready.reeded');
   await expect(lock).toBeVisible();
   await page.locator('#lock .veil').waitFor({state:'hidden'});
