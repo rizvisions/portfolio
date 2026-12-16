@@ -295,7 +295,8 @@ test('desktop recovers when the versioned stylesheet fails',async({page})=>{
 test('desktop entrance, project navigation and re-lock',async({page})=>{
   await page.goto('/');
   const lock=page.locator('#focusIntro');
-  await expect(lock.locator('canvas')).toBeVisible();
+  await expect(lock.locator('.desk-digits > canvas')).toBeVisible();
+  await expect(lock).toHaveCSS('outline-style','none');
   await expect(lock.locator('.desk-digits')).toHaveAttribute('aria-label',/^\d{1,2}:\d\d$/);
   await lock.click();
   await expect(lock).toBeHidden();
@@ -333,4 +334,27 @@ test('File creates a note and Safari filters real destinations',async({page})=>{
   await safari.locator('[data-filter-links]').fill('tiktok');
   await expect(safari.locator('.safari-favorites button:visible')).toHaveCount(1);
   await expect(safari.locator('.safari-favorites button:visible')).toHaveText('TikTok');
+});
+
+test('Satin and clock sample remain anchored through lift, rebound and swipe',async({page})=>{
+  await page.goto('/');
+  const lock=page.locator('#focusIntro'),sheet=lock.locator('.desk-sheet');
+  await expect(sheet).toBeVisible();
+  const h=page.viewportSize().height;
+  await page.mouse.move(500,h-80);
+  await page.mouse.down();
+  await page.mouse.move(500,h-158,{steps:5});
+  expect((await sheet.boundingBox()).y).toBeCloseTo(-78,0);
+  for(const layer of ['.glassFilm','.frostSource']){
+    expect(Math.abs((await lock.locator(layer).boundingBox()).y)).toBeLessThan(2);
+  }
+  await page.mouse.up();
+  await lock.evaluate(el=>el.waitForRest());
+  await expect(lock).toBeVisible();
+  expect((await sheet.boundingBox()).y).toBeCloseTo(0,0);
+  await page.mouse.move(500,h-80);
+  await page.mouse.down();
+  await page.mouse.move(500,100,{steps:8});
+  await page.mouse.up();
+  await expect(lock).toBeHidden();
 });

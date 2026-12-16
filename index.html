@@ -266,7 +266,7 @@
       source.width=sample.width;source.height=sample.height;
       source.getContext('2d').drawImage(sample,0,0);
       Object.assign(source.style,{left:(base.left-rect.left)+'px',top:(base.top-rect.top)+'px',
-        width:scene.width+'px',height:scene.height+'px'});
+        width:(scene.dataset.cssWidth||scene.width)+'px',height:(scene.dataset.cssHeight||scene.height)+'px'});
     }
   }
 
@@ -443,13 +443,16 @@
       }
     }
   </script>
-  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=crystal01" />
+  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=riseDesktop1" />
   <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=drop01">
 
   <button type="button" class="focus-intro" id="focusIntro">
+    <span class="desk-sheet ready">
+    <canvas class="glassFilm"></canvas>
     <span class="desk-date"></span>
-    <span class="desk-digits"><i class="frostWindow"></i></span>
+    <span class="desk-digits" data-frost><i class="frostWindow"><canvas class="frostSource"></canvas></i></span>
     <span class="desk-login"><img src="assets/icons/macos/rizvisions.png" alt="" draggable="false"><strong>Rizvisions</strong><small>Click to enter</small></span>
+    <i class="rim"></i></span>
   </button>
   <div id="os" class="os" data-wallpaper="grid">
     <header class="menu-bar" aria-label="Menu bar">
@@ -708,8 +711,8 @@
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=satin261215"></script>
+  <script src="phone.js?v=riseDesktop1"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=satin261215"></script>
+  <script src="app.js?v=riseDesktop1"></script>
 </body>
 </html>
