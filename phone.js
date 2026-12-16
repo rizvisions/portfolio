@@ -105,8 +105,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   const artwork=[...q('#stage').querySelectorAll('img')];
   artwork.forEach(img=>{img.fetchPriority='high'});
   const decoded=Promise.allSettled(artwork.map(img=>img.decode()));
-  let posterDone,disposeGlass,frozen=false,queueAfterUnlock=false;
-  const posterReady=new Promise(done=>posterDone=done);
+  let disposeGlass,queueAfterUnlock=false,opening=false;
   function tick(){
     const now=new Date(), fmt=opts=>now.toLocaleString('en-US',{...opts});
     q('.p-clock strong').textContent=fmt({hour:'numeric',minute:'2-digit',hour12:true});
@@ -197,6 +196,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const frame=document.createElement(video&&(live||!item.poster)?'video':'img');
     function ready(){
       if(key!==ticket)return;
+      if(locked()){queueAfterUnlock=true;return}
       shown=item;
       feature.setAttribute('aria-label','Open '+item.displayName);
       feature.replaceChildren(frame);
@@ -210,7 +210,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       frame.onerror=()=>{if(key===ticket)rotate(attempt+1)};
       if(item.poster&&live){
         const fallback=new Image();fallback.alt='';fallback.onerror=()=>{if(key===ticket)rotate(attempt+1)};
-        fallback.onload=()=>{if(key===ticket){shown=item;feature.replaceChildren(fallback);feature.classList.add('clip')}};
+        fallback.onload=()=>{if(key===ticket&&!locked()){shown=item;feature.replaceChildren(fallback);feature.classList.add('clip')}};
         fallback.src=item.poster;
       }else if(item.poster&&!video)frame.src=item.src;
       else if(item.poster&&video){picks[slot]={...item,poster:''};slot=(slot+dir*-1+picks.length)%picks.length;rotate(attempt,dir);}
@@ -358,14 +358,24 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     copy.querySelectorAll('[data-go]').forEach(el=>el.removeAttribute('data-go'));
     const cleanup=new AbortController();
     const videos=home.querySelectorAll('video');
+    const frames=[];
+    // A native iOS video layer can bypass its ancestor's SVG filter.
+    // Use the same paused pixels on both sides of the moving rim.
+    const sharpFeature=copy.querySelector('.glass-feature');
     copy.querySelectorAll('video').forEach((el,i)=>{
       const video=videos[i],frame=document.createElement('canvas');
-      frame.width=frame.height=1;
+      const covered=document.createElement('canvas');
+      covered.className='coveredStill';
+      frame.width=frame.height=covered.width=covered.height=1;
+      frames.push(covered);
+      video.after(covered);
       const draw=()=>{
         const w=video.videoWidth,h=video.videoHeight,size=Math.min(w,h);
         if(!size||video.readyState<2)return;
         frame.width=frame.height=Math.min(size,480);
         frame.getContext('2d').drawImage(video,(w-size)/2,(h-size)/2,size,size,0,0,frame.width,frame.height);
+        covered.width=covered.height=frame.width;
+        covered.getContext('2d').drawImage(frame,0,0);
       };
       draw();
       for(const event of ['loadeddata','seeked','canplay']){
@@ -373,6 +383,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       }
       el.replaceWith(frame);
     });
+    feature.addEventListener('stillready',()=>{
+      sharpFeature.replaceChildren(feature.firstElementChild.cloneNode(true));
+      sharpFeature.classList.toggle('clip',feature.classList.contains('clip'));
+    },{signal:cleanup.signal});
     reveal.append(wall,copy);
     stage.append(reveal);
     const sync=()=>{copy.scrollTop=home.scrollTop;copy.scrollLeft=home.scrollLeft};
@@ -393,7 +407,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     sheet.classList.add('livePocket');
     return ()=>{
-      cleanup.abort();resize.disconnect();reveal.remove();
+      cleanup.abort();resize.disconnect();reveal.remove();frames.forEach(el=>el.remove());
       stage.classList.remove('livePocket');sheet.classList.remove('livePocket');
     };
   }
@@ -404,7 +418,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const canvas=film.querySelector('canvas')||document.createElement('canvas');
     film.className='glassFilm';
     film.setAttribute('aria-hidden','true');
-    if(!canvas.parentNode)film.append(canvas);
+    const adopted=!!canvas.parentNode;
+    if(!adopted)film.append(canvas);
     function render(){
       const box=stage.getBoundingClientRect(),w=Math.round(box.width),h=Math.round(box.height);
       if(!w||!h)return;
@@ -458,7 +473,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       const time=lock.querySelector('time');
       paintDial(time,time.getAttribute('aria-label'),canvas);
     }
-    render();
+    // Preserve the first paint through Develop. Never overwrite a visible
+    // startup canvas with another approximation of the whole launcher.
+    if(!adopted)render();
     if(!film.parentNode)lock.prepend(film);
     lock.classList.add('reeded');
     let size=stage.clientWidth+":"+stage.clientHeight;
@@ -482,6 +499,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   }
   let lock,relock=false;
   function mountLock(returning=false){
+    opening=false;
     // The first paint IS the interactive lock. No moving live layers between
     // stacking contexts while the browser is rendering Wake and Develop.
     const first=document.querySelector('#firstPaint time[data-frost]')?.parentElement;
@@ -515,7 +533,13 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       pocketClip.firstElementChild.style.transform='';
       touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
-      if(queueAfterUnlock&&picks.length){queueAfterUnlock=false;slot=-1;rotate()}
+      if(queueAfterUnlock&&picks.length){
+        queueAfterUnlock=false;
+        // Keep a loaded still in place. Resume a video at its own slot.
+        if(!shown||shown.type==='video'||!feature.querySelector('img:not(.empty-eye)')){
+          slot=Math.max(0,picks.indexOf(shown))-1;rotate();
+        }
+      }
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
     if(returning){
@@ -523,7 +547,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       activateLive(lock);
     }
     window.bindRise(touch,lock,reduced,()=>{
-      frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
+      opening=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
     },clearGlass,false,pocketClip,returning);
   }
   if(!sessionStorage.getItem('pocket-open'))mountLock();
@@ -960,15 +984,12 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     picks=(CONTENT.desktopPhotos||[]).filter(m=>m.src);
     if(!picks.length)picks=photosForCollection('all').filter(m=>m.src);
     if(locked()){
-      const item=picks[0];
+      // Prefer a published still or poster to seeking a full video on iOS.
+      const stills=picks.filter(m=>m.poster||m.type!=='video');
+      const candidates=stills.length?stills:picks.slice(0,1);
       queueAfterUnlock=true;
-      if(item){
-        // The widget opens the selected media even when no poster is available.
-        shown=item;
-        feature.setAttribute('aria-label','Open '+item.displayName);
-        preparePoster(item);
-      }
-      else posterDone();
+      if(candidates.length)preparePoster(candidates,lock);
+      else if(!feature.children.length)feature.innerHTML='<img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png">';
     }else if(picks.length)rotate();
     else feature.innerHTML='<img class="empty-eye" alt="" src="assets/brand/rizvisions-eye-white.png">';
     if(page==='photos'||page==='job'||projects[page])draw();
@@ -985,7 +1006,38 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       view.append(retry);
     }
   },true);
-  async function preparePoster(item){
+  function placeStill(img,video){
+    feature.replaceChildren(img);
+    feature.classList.toggle('clip',video);
+    feature.dispatchEvent(new Event('stillready'));
+  }
+  async function preparePoster(items,sheet){
+    for(const item of items){
+      if(!sheet.isConnected||opening||lock!==sheet)return;
+      try{
+        const img=await readStill(item);
+        const thumb=document.createElement('canvas');
+        thumb.width=thumb.height=384;
+        const w=img.naturalWidth,h=img.naturalHeight,n=Math.min(w,h);
+        thumb.getContext('2d').drawImage(img,(w-n)/2,(h-n)/2,n,n,0,0,384,384);
+        try{
+          const at=Date.now();
+          localStorage.setItem('pocketStill',JSON.stringify({url:thumb.toDataURL('image/jpeg',.85),video:item.type==='video',at}));
+          const tiny=document.createElement('canvas');tiny.width=tiny.height=12;
+          const ctx=tiny.getContext('2d');ctx.drawImage(thumb,0,0,12,12);
+          const pixels=btoa(String.fromCharCode(...ctx.getImageData(0,0,12,12).data));
+          localStorage.setItem('riseWidget',JSON.stringify({at,pixels}));
+        }catch{}
+        await sheet.parentElement?.waitForRest();
+        if(!sheet.isConnected||opening||lock!==sheet)return;
+        shown=item;slot=picks.indexOf(item);
+        feature.setAttribute('aria-label','Open '+item.displayName);
+        placeStill(img,item.type==='video');
+        return;
+      }catch{ /* Try the next real pick if this thumbnail failed. */ }
+    }
+  }
+  async function readStill(item){
     let url=item.poster||(item.type!=='video'&&item.src);
     if(!url){
       // Read one paused video frame for media without a separate thumbnail.
@@ -993,67 +1045,53 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       v.crossOrigin='anonymous';v.muted=true;v.playsInline=true;v.preload='auto';
       try{
         await new Promise((resolve,reject)=>{
-          const timer=setTimeout(reject,1200);
+          const timer=setTimeout(reject,6000);
           v.onseeked=()=>{clearTimeout(timer);resolve()};
           v.onerror=()=>{clearTimeout(timer);reject()};
           v.onloadedmetadata=()=>{v.currentTime=.1};
           v.src=item.src;
         });
-        if(frozen||!locked())return;
+
         const c=document.createElement('canvas');c.width=c.height=480;
         const side=Math.min(v.videoWidth,v.videoHeight);
         c.getContext('2d').drawImage(v,(v.videoWidth-side)/2,(v.videoHeight-side)/2,side,side,0,0,480,480);
         url=c.toDataURL('image/jpeg',.9);
-      }catch{posterDone();return}
+      }
       finally{v.removeAttribute('src');v.load()}
     }
     const still=new Image();still.crossOrigin='anonymous';still.alt='';still.src=url;
-    try{
-      await still.decode();
-      try{localStorage.setItem('pocketStill',JSON.stringify({url,video:item.type==='video',at:Date.now()}))}catch{}
-      if(!locked()||frozen)return;
-      feature.replaceChildren(still);
-      feature.classList.toggle('clip',item.type==='video');
-      shown=item;
-
-    }catch{}finally{posterDone()}
+    try{await still.decode();return still}
+    catch(error){
+      if(!url.startsWith('https://'))throw error;
+      // A displayable cross-origin photo can still be used by the live
+      // launcher even if the image host disallows canvas readback.
+      const display=new Image();display.alt='';display.src=url;
+      await display.decode();return display;
+    }
   }
   async function reveal(){
     document.querySelector('#firstPaint')?.parentElement.remove();
     delete document.documentElement.dataset.boot;
     if(!locked())return;
+    const initialLock=lock,surface=lock.parentElement;
+    const active=()=>lock===initialLock&&initialLock.isConnected&&!opening;
     let cache;
     try{cache=JSON.parse(localStorage.getItem('pocketStill'))}catch{}
-    if(cache?.url&&Date.now()-cache.at<86400000&&(cache.url.startsWith(window.RIZVISIONS_SUPABASE?.url+'/')||cache.url.startsWith('data:image/jpeg;base64,'))){
-      const img=new Image();img.crossOrigin='anonymous';img.alt='';img.src=cache.url;
-      img.decode().then(()=>{
-        if(!locked()||frozen||feature.children.length)return;
-        feature.replaceChildren(img);feature.classList.toggle('clip',cache.video);
-        posterDone();
+    if(cache?.url?.startsWith('data:image/jpeg;base64,')&&Date.now()-cache.at<86400000){
+      const img=new Image();img.alt='';img.src=cache.url;
+      img.decode().then(async()=>{
+        await surface.waitForRest();
+        if(active()&&!feature.children.length)placeStill(img,cache.video);
       }).catch(()=>{});
     }
-    const timeout=ms=>new Promise(done=>setTimeout(done,ms));
-    const initialLock=lock;
-    await Promise.race([Promise.all([decoded,posterReady]),timeout(850)]);
-    if(lock!==initialLock)return;
-    if(!locked()||frozen)return;
-    frozen=true;
-    const surface=lock.parentElement;
+    // Start the real optical pass during Develop. Media discovery only
+    // updates the widget, never the renderer or the animation timeline.
+    await Promise.race([decoded,new Promise(done=>setTimeout(done,850))]);
     await surface.waitForRest();
-    if(!lock.isConnected)return;
-    if(lock!==initialLock)return;
-    try{disposeGlass=makePane(lock)}catch{if(!lock.querySelector('.glassFilm'))lock.classList.remove('reeded')}
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(lock!==initialLock||!initialLock.isConnected)return;
-      initialLock.classList.add('ready');
-      // Preserve Wake and Develop, including early gestures. Never change
-      // renderers during a pull or its rebound.
-      const entrance=initialLock.querySelector('.glassFilm')?.getAnimations()||[];
-      Promise.allSettled(entrance.map(a=>a.finished)).then(async()=>{
-        await surface.waitForRest();
-        if(initialLock.isConnected&&lock===initialLock)activateLive(initialLock);
-      });
-    }));
+    if(!active())return;
+    try{disposeGlass=makePane(initialLock)}catch{if(!initialLock.querySelector('.glassFilm'))initialLock.classList.remove('reeded')}
+    initialLock.classList.add('ready');
+    activateLive(initialLock);
   }
   reveal();
   loadMedia();

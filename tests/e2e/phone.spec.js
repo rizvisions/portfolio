@@ -869,3 +869,38 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
     expect(await backdrop()).toContain('blur');
   }
 });
+
+test('Rise glass accepts a late real photo without repainting the startup canvas',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  let release;
+  const gate=new Promise(resolve=>release=resolve);
+  await page.route('**/photo-old.jpg*',async route=>{
+    await gate;
+    await route.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="red"/></svg>'});
+  });
+  await page.addInitScript(()=>{
+    const paint=CanvasRenderingContext2D.prototype.putImageData;
+    window.startupRepaints=0;
+    CanvasRenderingContext2D.prototype.putImageData=function(...args){
+      if(this.canvas.matches('#lock .glassFilm canvas'))window.startupRepaints++;
+      return paint.apply(this,args);
+    };
+  });
+  await page.goto('/',{waitUntil:'domcontentloaded'});
+  const film=page.locator('#lock.livePocket .glassFilm');
+  await expect(film).toHaveCSS('opacity','0',{timeout:10000});
+  await page.waitForTimeout(900);
+  release();
+  await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open Older Landscape Photo');
+  for(const selector of ['#feature','.pocketReveal .glass-feature']){
+    await expect(page.locator(selector+' img')).toHaveJSProperty('naturalWidth',200);
+  }
+  expect(await page.evaluate(()=>window.startupRepaints)).toBe(0);
+  await expect(film).toHaveCSS('opacity','0');
+  await unlock(page);
+  await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',200);
+  await page.locator('#feature').click();
+  await expect(page.locator('.p-view img')).toBeVisible();
+});
