@@ -616,6 +616,8 @@ test('lock resists taps with a saved layout and missing icon files',async({page}
   const final=page.locator('#lock.ready .glassFilm canvas');
   await expect(final).toBeVisible();
   expect(await dockPink(final)).toBeGreaterThan(45);
+  await expect(page.locator('#lock .glassFilm')).toHaveCSS('opacity','1');
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
   await unlock(page);
 });
 
@@ -755,16 +757,35 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   expect(blur).toBeGreaterThan(20);
   expect(blur).toBeLessThan(center);
   expect(outside).toBeLessThan(20);
-  await page.mouse.move(195,800);await page.mouse.down();await page.mouse.move(195,660,{steps:4});
-  await expect(page.locator('#pocketClip')).toHaveCSS('clip-path',/140px/);
+  // A screenshot can span the idle nudge. Grab the current sheet and
+  // measure travel from the actual catch point, including partial bounces.
+  await page.mouse.move(195,800);await page.mouse.down();
+  const caught=(await lock.boundingBox()).y;
+  await page.mouse.move(195,660,{steps:4});
+  const top=(await lock.boundingBox()).y;
+  expect(Math.abs(top-caught+140)).toBeLessThan(1);
+  const cut=await page.locator('#pocketClip').evaluate(el=>parseFloat(getComputedStyle(el).clipPath.split(' ')[2]));
+  expect(Math.abs(top+cut)).toBeLessThan(1);
   expect(Math.abs((await optic.boundingBox()).y)).toBeLessThan(1);
-  await page.mouse.move(195,800);await page.mouse.up();
+  const dock=await page.locator('#launcher .p-dock').boundingBox();
+  const exposed=await page.locator('.pocketReveal .p-dock').boundingBox();
+  for(const key of ['x','y','width','height'])expect(exposed[key]).toBeCloseTo(dock[key],0);
+  await page.mouse.move(195,840);await page.mouse.up();
   await unlock(page);
   await expect(page.locator('.pocketReveal')).toHaveCount(0);
   await expect(optic).toHaveCSS('filter','none');
   await page.locator('#launcher [data-go=settings]').click();
+  await page.evaluate(()=>{
+    const animate=Element.prototype.animate;
+    window.descent=[];
+    Element.prototype.animate=function(frames,opts){
+      if(this.id==='lock'&&frames[0].transform)window.descent.push(frames.map(f=>new DOMMatrix(f.transform).m42));
+      return animate.call(this,frames,opts);
+    };
+  });
   await page.locator('[data-relock]').click();
   await expect(lock).toBeVisible();
+  expect(await page.evaluate(()=>window.descent[0])).toEqual([-844,-87,-42,0]);
   await lock.evaluate(n=>n.parentElement.waitForRest());
   await expect(lock.locator('.wakeShade')).toHaveCount(0);
   await expect(page.locator('.pocketReveal')).toHaveCount(1);
