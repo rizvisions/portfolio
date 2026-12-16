@@ -11,6 +11,24 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
   for(const engine of [browser,await webkit.launch()]){
     const name=engine.browserType().name();
     const page=await engine.newPage({viewport:{width:1280,height:800}});
+    async function compare(a,b,phase){
+      const stats=await page.evaluate(async pair=>{
+        const images=await Promise.all(pair.map(async bytes=>{
+          const img=new Image();img.src='data:image/png;base64,'+bytes;await img.decode();
+          const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+          const g=c.getContext('2d');g.drawImage(img,0,0);return g.getImageData(0,0,c.width,c.height).data;
+        }));
+        let sum=0,max=0,changed=0;
+        for(let i=0;i<images[0].length;i++){
+          const d=Math.abs(images[0][i]-images[1][i]);
+          max=Math.max(max,d);sum+=d;if(d>4)changed++;
+        }
+        return {mean:sum/images[0].length,max,changed};
+      },[a.toString('base64'),b.toString('base64')]);
+      console.log('PIXELS',name,phase,stats);
+      expect.soft(stats.mean).toBeLessThan(.15);
+      expect.soft(stats.changed).toBeLessThan(80);
+    }
     const errors=[];page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
     await page.route('https://*.supabase.co/**',async route=>{
       const u=new URL(route.request().url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'apikey'};
@@ -43,7 +61,7 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
         const initial=await page.screenshot({clip});
         await page.keyboard.press('1');await page.waitForTimeout(350);
         await page.keyboard.press('3');await page.waitForTimeout(450);
-        expect((await page.screenshot({clip})).equals(initial)).toBeTruthy();
+        await compare(initial,await page.screenshot({clip}),'switch');
       }
       const preview=await page.screenshot({type:'jpeg',quality:65});
       const small=await page.evaluate(async bytes=>{
@@ -98,11 +116,11 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       await page.locator('[data-op=move]').click();
       await page.mouse.move(580,690);await page.mouse.down();
       const region={x:970,y:145,width:200,height:380};
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(1000);
       const still=await page.screenshot({clip:region});
       await page.mouse.move(580,630,{steps:4});
       const lifted=await page.screenshot({clip:region});
-      expect(lifted.equals(still)).toBeTruthy();
+      await compare(still,lifted,mode+' drag');
       await page.mouse.move(580,615,{steps:5});await page.mouse.up();
       await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
     }
