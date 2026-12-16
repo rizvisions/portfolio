@@ -8,9 +8,40 @@
    ctx.fillRect(x,0,1,1);
  }
  q('#grooves').setAttribute('href',stripe.toDataURL());
- const probe=document.createElement('div');probe.id='probe';probe.hidden=true;os.append(probe);
- const modeTips={control:'Rebuilt snapshot. Toggle the badge or moving color to see what’s missing.',native:'Live blur. Watch the red badge above Messages as you toggle it.',svg:'Live directional blur. If edges stay sharp, this browser skipped the SVG filter.',hybrid:'Live blur with soft vertical ridges. Drag upward to compare with the desktop.'};
+ const probe=document.createElement('div');probe.className='colorProbe';probe.hidden=true;os.append(probe);
+ const modeTips={control:'Rebuilt snapshot. Toggle the badge or moving color to see what’s missing.',native:'Live blur. Watch the red badge above Messages as you toggle it.',svg:'Live directional blur. If edges stay sharp, this browser skipped the SVG filter.',hybrid:'A synced desktop copy with soft ridges. Try the unread badge and moving color.'};
+ // A separate fallback for engines without composited backdrop filters.
+ // Mirror the rendered layout once per lock. Keep badge, probe and theme in sync.
+ const optic=q('.optic');
+ let copy;
+ function syncMirror(){
+   if(lock.hidden||document.body.dataset.optic!=='hybrid'){
+     optic.replaceChildren();copy=null;return;
+   }
+   if(!copy){
+     copy=os.cloneNode(true);
+     copy.inert=true;
+     copy.removeAttribute('id');
+     copy.querySelector('#desktopTikTok')?.classList.add('copyTikTok');
+     copy.querySelectorAll('script,iframe,audio,video').forEach(el=>el.remove());
+     copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
+     const holder=document.createElement('div');holder.className='mirror';
+     holder.append(copy);optic.replaceChildren(holder);
+   }
+   copy.dataset.wallpaper=os.dataset.wallpaper;
+   copy.classList.toggle('noBadges',os.classList.contains('noBadges'));
+   const twin=copy.querySelector('.colorProbe');
+   twin.hidden=probe.hidden;
+   if(!probe.hidden){
+     const original=probe.getAnimations()[0],other=twin.getAnimations()[0];
+     if(original&&other)other.currentTime=original.currentTime;
+   }
+ }
+ if(/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium/.test(navigator.userAgent)){
+    modeTips.native=modeTips.svg='If the desktop stays sharp here, use 4 for the filtered copy or try Chrome.';
+ }else document.body.dataset.optic='svg';
  function update(){
+   syncMirror();
    const mode=document.body.dataset.optic;
    for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
    for(const b of panel.querySelectorAll('[data-wall]'))b.setAttribute('aria-pressed',b.dataset.wall===os.dataset.wallpaper);

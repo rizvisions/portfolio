@@ -14,9 +14,9 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     page.on('pageerror',e=>console.log('STUDY ERROR',name,e.message.slice(0,140)));
     await page.goto(pathToFileURL(path).href);
     await page.waitForTimeout(2400);
-    await expect(page.locator('.desktop-item')).toHaveCount(12);
-    await expect(page.locator('.photo-file')).toHaveCount(4);
-    const badge=page.locator('.desktop-item .notification-badge').first();
+    await expect(page.locator('#os .desktop-item')).toHaveCount(12);
+    await expect(page.locator('#os .photo-file')).toHaveCount(4);
+    const badge=page.locator('#os .desktop-item .notification-badge').first();
     const r=await badge.boundingBox();
     for(const mode of ['native','svg','hybrid','control']){
       await page.locator('[data-mode='+mode+']').click();
@@ -42,6 +42,9 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
         return [max,n,Math.round(Math.sqrt(xx/n)),Math.round(Math.sqrt(yy/n))];
       },[before.toString('base64'),after.toString('base64')]);
       await page.locator('[data-op=badge]').click();
+      if(mode==='control')expect(delta[0]).toBe(0);
+      else expect(delta[0]).toBeGreaterThan(20);
+      if(mode==='hybrid')expect(delta[2]).toBeGreaterThan(6);
       const frame=await page.screenshot({type:'jpeg',quality:60});
       const thumb=await page.evaluate(async bytes=>{
         const img=new Image();img.src='data:image/jpeg;base64,'+bytes;await img.decode();
