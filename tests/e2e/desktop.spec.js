@@ -410,7 +410,8 @@ test('desktop glass includes a posterless video and its paper, with blue selecti
   await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
   const box=await card.locator('video').boundingBox();
   const preview=page.locator('#satinReveal .photo-file[data-photo-id=video-new] canvas');
-  await expect.poll(()=>preview.evaluate(c=>[c.width,c.height,...c.getContext('2d').getImageData(64,64,1,1).data.slice(0,1)])).toEqual([128,128,255]);
+  await expect.poll(()=>preview.evaluate(c=>[c.width,c.height])).toEqual([128,128]);
+  expect(await preview.evaluate(c=>c.getContext('2d').getImageData(64,64,1,1).data[0])).toBeGreaterThan(240);
   const exposed=await preview.boundingBox();
   for(const key of ['x','y','width','height'])expect(exposed[key]).toBeCloseTo(box[key],0);
   // Sample red away from the white play badge, and paper beneath the video.

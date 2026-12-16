@@ -1823,17 +1823,18 @@
       const publicClient = window.supabase.createClient(config.url, config.publishableKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
       });
-      const mediaResult = await publicClient
-        .from("media_items")
-        .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
-        .eq("is_published", true)
-        .order("created_at", { ascending: false });
+      const [mediaResult, placementResult] = await Promise.all([
+        publicClient
+          .from("media_items")
+          .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
+          .eq("is_published", true)
+          .order("created_at", { ascending: false }),
+        publicClient
+          .from("media_placements")
+          .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
+          .order("sort_order", { ascending: true })
+      ]);
       if (mediaResult.error) throw mediaResult.error;
-
-      const placementResult = await publicClient
-        .from("media_placements")
-        .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
-        .order("sort_order", { ascending: true });
       if (placementResult.error) throw placementResult.error;
 
       const placementsByMedia = new Map();
