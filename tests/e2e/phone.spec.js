@@ -723,3 +723,51 @@ test('Rise glass completes Wake and Develop before a delayed mobile script arriv
   await expect(page.locator('#unlockSurface .wakeShade')).toHaveCount(0);
   await expect(page.locator('#lock time')).toHaveCSS('filter','none');
 });
+
+test('Rise glass filters live pixels and reveals the sharp launcher through relock',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const lock=page.locator('#lock.livePocket'),optic=page.locator('#pocketOptic');
+  await expect(lock).toBeVisible({timeout:10000});
+  await expect(optic).toHaveCSS('filter',/satin-field/);
+  await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
+  await expect(page.locator('.pocketReveal')).toHaveJSProperty('inert',true);
+  await expect(page.locator('#launcher')).toHaveCount(1);
+  // Change only the real home screen after the cached first frame has finished.
+  await page.locator('#wall').evaluate(w=>{
+    const mark=document.createElement('div');
+    mark.style.cssText='position:absolute;left:16px;top:550px;width:64px;height:40px;background:red';
+    w.append(mark);
+  });
+  const capture=async()=>{
+    const shot=await page.screenshot();
+    await info.attach('mobile-live',{body:shot,contentType:'image/png'});
+    return page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const c=document.createElement('canvas');c.width=390;c.height=844;
+      const g=c.getContext('2d');g.drawImage(img,0,0,390,844);
+      return [570,596,625].map(y=>{const [r,g1]=g.getImageData(48,y,1,1).data;return r-g1});
+    },shot.toString('base64'));
+  };
+  const [center,blur,outside]=await capture();
+  expect(center).toBeGreaterThan(110);
+  expect(blur).toBeGreaterThan(20);
+  expect(blur).toBeLessThan(center);
+  expect(outside).toBeLessThan(20);
+  await page.mouse.move(195,800);await page.mouse.down();await page.mouse.move(195,660,{steps:4});
+  await expect(page.locator('#pocketClip')).toHaveCSS('clip-path',/140px/);
+  expect(Math.abs((await optic.boundingBox()).y)).toBeLessThan(1);
+  await page.mouse.move(195,800);await page.mouse.up();
+  await unlock(page);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(optic).toHaveCSS('filter','none');
+  await page.locator('#launcher [data-go=settings]').click();
+  await page.locator('[data-relock]').click();
+  await expect(lock).toBeVisible();
+  await lock.evaluate(n=>n.parentElement.waitForRest());
+  await expect(lock.locator('.wakeShade')).toHaveCount(0);
+  await expect(page.locator('.pocketReveal')).toHaveCount(1);
+  await unlock(page);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+});
