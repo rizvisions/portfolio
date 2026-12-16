@@ -1,0 +1,68 @@
+<style>
+#study{position:fixed;z-index:2147483645;left:20px;top:52px;width:197px;padding:10px;color:#fff;border-radius:19px;border:1px solid #ffffff26;background:#19191ce8;box-shadow:0 10px 35px #0002,inset 0 1px #ffffff0d;font:13px/1.36 system-ui;letter-spacing:-.015em}
+#study header,#study button,#study footer{display:flex;align-items:center;gap:9px}
+#study header{padding:3px 6px 8px;font-weight:650}
+#study button{background:transparent;color:#eee;border:none;width:100%;padding:8px;border-radius:10px;font:inherit;cursor:pointer;text-align:left}
+#study header button{margin-left:auto;width:auto;font-size:17px;line-height:1;padding:4px 7px}
+#study button:hover{background:#ffffff15}
+#study [aria-pressed=true]{background:#ffffff22;color:white}
+#study kbd{width:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #ffffff2b;font:11px/20px system-ui;text-align:center;color:#ccc}
+#study [aria-pressed=true] kbd{background:white;color:#19191c}
+#study hr{border:0;border-top:1px solid #ffffff1a;margin:7px}
+#study footer{padding:5px 9px;justify-content:space-between}
+#study footer button{width:24px;height:24px;background:var(--swatch);box-shadow:0 0 0 1px #ffffff33;border-radius:50%}
+#study footer button[aria-pressed=true]{outline:1.5px solid white;outline-offset:3px}
+#study p{line-height:1.45;color:#c7c7cc;font-size:11px;margin:10px 7px;min-height:64px}
+#study button b{margin-left:auto;font-size:10px;color:#bbb}
+#study.fold{width:auto}#study.fold main{display:none}#study.fold header{padding:0}
+#study [data-op=entry]{justify-content:center;background:white;color:#111;font-weight:600}
+#study[hidden]{display:none}
+#liveClip,.optic,#reveal{position:absolute;inset:0}
+#liveClip{z-index:1}
+.optic{transform:translateZ(0);will-change:transform;isolation:isolate}
+#os,#reveal>.os{isolation:isolate;position:relative;z-index:0;background:var(--wall-base)}
+#reveal{z-index:0;pointer-events:none}
+#reveal .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
+body[data-optic=svg] #focusIntro:not([hidden]) .desk-sheet{background:transparent}
+body[data-optic=svg] .desk-sheet :is(.glassFilm,.frostSource){visibility:hidden}
+body[data-optic=svg]:has(#focusIntro:not([hidden])) #os{filter:url(#satin-field)}
+body[data-optic=control] #liveClip,body:has(#focusIntro[hidden]) #liveClip{clip-path:none!important}
+#study #mediaStatus{font-size:11px;color:#ddd;line-height:1.4;padding:4px 7px}
+#study #mediaStatus[hidden]{display:none}
+.colorProbe[hidden]{display:none!important}
+.colorProbe{position:absolute;z-index:9500;left:50%;top:37%;width:90px;height:90px;margin:-45px;border-radius:25%;background:linear-gradient(135deg,#ff227b,#f62 75%,#ffdb42);animation:sweep 3s ease-in-out infinite alternate;pointer-events:none}
+@keyframes sweep{from{transform:translateX(-25vw) rotate(0)}to{transform:translateX(25vw) rotate(165deg)}}
+@media(max-height:715px){#study{top:10px;max-height:94vh;overflow:auto}}
+#study button:focus-visible{outline:2px solid #95cbff}
+#study [data-op] b{font-weight:600}
+#study [aria-pressed=true] b{color:#aaecbe}
+#study [data-op=entry]{margin-top:6px}
+#study small{display:block;text-align:center;font:11px/1.4 system-ui;color:#ccc;padding-top:8px}
+
+</style>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feGaussianBlur id="spread" in="SourceGraphic" stdDeviation="3.16 17.17" edgeMode="duplicate" result="soft"/>
+<feImage id="grooves" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="field"/>
+<feDisplacementMap id="bend" in="soft" in2="field" scale="6" xChannelSelector="R" yChannelSelector="G" result="refracted"/>
+<feGaussianBlur in="refracted" stdDeviation="0.8 0.01" edgeMode="duplicate" result="smooth"/>
+<feColorMatrix in="smooth" type="saturate" values="1.32" result="color"/>
+<feImage id="shine" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="light"/>
+<feBlend in="light" in2="color" mode="soft-light"/>
+</filter></defs></svg>
+<aside id="study">
+<header>Glass study<button title="Collapse controls" data-op="fold">−</button></header>
+<main>
+<button data-mode="control"><kbd>1</kbd>Current Satin</button>
+<button data-mode="svg"><kbd>3</kbd>Live Satin</button>
+<hr>
+<footer><button title="Light" data-wall="grid" style="--swatch:#f6f6f5"></button><button title="Dark" data-wall="dark" style="--swatch:#101012"></button><button title="Maroon" data-wall="maroon" style="--swatch:#70243a"></button><button title="Forest" data-wall="forest" style="--swatch:#216345"></button></footer>
+<hr>
+<button id="mediaStatus" data-op="retry" disabled>Loading desktop media…</button>
+<button data-op="move">Moving color<b>OFF</b></button>
+<button data-op="peek">Show desktop<kbd>5</kbd></button>
+<p></p>
+<button data-op="entry">Replay entrance</button>
+<small>H hides or shows this panel</small>
+</main>
+</aside>
