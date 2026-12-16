@@ -1,5 +1,5 @@
 <style>
-#study{position:fixed;z-index:2147483645;left:20px;top:52px;width:197px;padding:10px;color:#fff;border-radius:19px;border:1px solid #ffffff26;background:#19191ce8;box-shadow:0 10px 35px #0002,inset 0 1px #ffffff0d;backdrop-filter:blur(24px);font:13px/1.36 system-ui;letter-spacing:-.015em}
+#study{position:fixed;z-index:2147483645;left:20px;top:52px;width:197px;padding:10px;color:#fff;border-radius:19px;border:1px solid #ffffff26;background:#19191ce8;box-shadow:0 10px 35px #0002,inset 0 1px #ffffff0d;font:13px/1.36 system-ui;letter-spacing:-.015em}
 #study header,#study button,#study footer{display:flex;align-items:center;gap:9px}
 #study header{padding:3px 6px 8px;font-weight:650}
 #study button{background:transparent;color:#eee;border:none;width:100%;padding:8px;border-radius:10px;font:inherit;cursor:pointer;text-align:left}
@@ -17,19 +17,17 @@
 #study.fold{width:auto}#study.fold main{display:none}#study.fold header{padding:0}
 #study [data-op=entry]{justify-content:center;background:white;color:#111;font-weight:600}
 #study[hidden]{display:none}
-#focusIntro .optic{display:none}
-body:not([data-optic=control]) .desk-sheet{background:transparent;isolation:auto}
-body:not([data-optic=control]) .desk-sheet :is(.glassFilm,.frostSource){visibility:hidden}
-body:not([data-optic=control]) #focusIntro .optic{display:block;position:absolute;inset:0;z-index:-1;will-change:transform}
-body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter:blur(7px) saturate(155%);backdrop-filter:blur(7px) saturate(155%);background:#8080800b}
-[data-optic=svg] .optic{backdrop-filter:url(#satin-field)}
-.optic .mirror{position:absolute;inset:0;filter:blur(9px) saturate(132%);background:var(--desk-wall)}
-.optic .mirror .os{background:var(--wall-base)}
-.optic .mirror .os.noBadges .notification-badge{visibility:hidden}
-.optic .mirror .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
-#os.noBadges .notification-badge{visibility:hidden}
-/* Contain every desktop child beneath the sheet, even during compositor changes. */
-#os{isolation:isolate;position:relative;z-index:0}
+#liveClip,.optic,#reveal{position:absolute;inset:0}
+#liveClip{z-index:1}
+#os,#reveal>.os{isolation:isolate;position:relative;z-index:0;background:var(--wall-base)}
+#reveal{z-index:0;pointer-events:none}
+#reveal .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
+body[data-optic=svg] #focusIntro:not([hidden]) .desk-sheet{background:transparent}
+body[data-optic=svg] .desk-sheet :is(.glassFilm,.frostSource){visibility:hidden}
+body[data-optic=svg]:has(#focusIntro:not([hidden])) #os{filter:url(#satin-field)}
+body[data-optic=control] #liveClip,body:has(#focusIntro[hidden]) #liveClip{clip-path:none!important}
+#study #mediaStatus{font-size:11px;color:#ddd;line-height:1.4;padding:4px 7px}
+#study #mediaStatus[hidden]{display:none}
 .colorProbe[hidden]{display:none!important}
 .colorProbe{position:absolute;z-index:9500;left:50%;top:37%;width:90px;height:90px;margin:-45px;border-radius:25%;background:linear-gradient(135deg,#ff227b,#f62 75%,#ffdb42);animation:sweep 3s ease-in-out infinite alternate;pointer-events:none}
 @keyframes sweep{from{transform:translateX(-25vw) rotate(0)}to{transform:translateX(25vw) rotate(165deg)}}
@@ -40,9 +38,6 @@ body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter
 #study [data-op=entry]{margin-top:6px}
 #study small{display:block;text-align:center;font:11px/1.4 system-ui;color:#ccc;padding-top:8px}
 
-.optic{font-style:normal}
-body[data-copy] .optic{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--desk-wall)}
-body[data-copy][data-optic=svg] .mirror{filter:url(#satin-field)}
 </style>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
 <defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
@@ -62,7 +57,7 @@ body[data-copy][data-optic=svg] .mirror{filter:url(#satin-field)}
 <hr>
 <footer><button title="Light" data-wall="grid" style="--swatch:#f6f6f5"></button><button title="Dark" data-wall="dark" style="--swatch:#101012"></button><button title="Maroon" data-wall="maroon" style="--swatch:#70243a"></button><button title="Forest" data-wall="forest" style="--swatch:#216345"></button></footer>
 <hr>
-<button data-op="badge">Unread badge<b>ON</b></button>
+<button id="mediaStatus" data-op="retry" disabled>Loading desktop media…</button>
 <button data-op="move">Moving color<b>OFF</b></button>
 <button data-op="peek">Show desktop<kbd>5</kbd></button>
 <p></p>

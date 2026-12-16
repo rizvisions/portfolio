@@ -12,10 +12,27 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     const name=engine.browserType().name();
     const page=await engine.newPage({viewport:{width:1280,height:800}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
+    await page.route('https://*.supabase.co/**',async route=>{
+      const u=new URL(route.request().url()),headers={'access-control-allow-origin':'*','access-control-allow-headers':'apikey'};
+      if(route.request().method()==='OPTIONS')return route.fulfill({headers,status:204});
+      if(u.pathname.includes('/storage/'))return route.fulfill({headers,path:'assets/icons/macos/messages.png'});
+      const rows=[0,1].map(i=>u.pathname.endsWith('media_items')?
+        {id:'photo'+i,media_type:'image',storage_path:'demo '+i+'.png',display_name:'Published '+i}:
+        {media_id:'photo'+i,surface:'desktop',desktop_x:82,desktop_y:30+i*27,desktop_rotation:7});
+      return route.fulfill({headers,json:rows});
+    });
     await page.goto(pathToFileURL(path).href);
     await page.waitForTimeout(2400);
     await expect(page.locator('#os .desktop-item')).toHaveCount(12);
-    await expect(page.locator('#os .photo-file')).toHaveCount(4);
+    await expect(page.locator('#os .photo-file')).toHaveCount(2);
+    await expect(page.locator('#mediaStatus')).toBeHidden();
+    await expect(page.locator('#os .photo-paper img').first()).toHaveAttribute('src',/demo%200.png/);
+    await expect(page.locator('[data-op=badge]')).toHaveCount(0);
+    await page.mouse.move(620,700);await page.mouse.down();await page.mouse.move(620,655);
+    await expect(page.locator('.desk-digits .frostWindow')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+    expect(await page.locator('.frostWindow').first().evaluate(e=>getComputedStyle(e).backdropFilter||'none')).toBe('none');
+    expect(await page.locator('#liveClip').evaluate(e=>e.style.clipPath)).toContain('45px');
+    await page.mouse.up();await page.locator('#focusIntro').evaluate(e=>e.waitForRest());
     const badge=page.locator('#os .desktop-item .notification-badge').first();
     const r=await badge.boundingBox();
     for(const mode of ['svg','control']){
@@ -31,8 +48,9 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       console.log('GLASSIMG',name,mode,small);
       const shot=async()=>page.screenshot({clip:{x:r.x-40,y:r.y-40,width:100,height:100}});
       const before=await shot();
-      await page.locator('[data-op=badge]').click();
-      await page.waitForTimeout(180);
+      const hide=await page.addStyleTag({content:'.notification-badge{visibility:hidden!important}'});
+      await page.locator('.desk-sheet').evaluate(e=>e.refreshControl());
+      await page.waitForTimeout(700);
       const after=await shot();
       const delta=await page.evaluate(async imgs=>{
         const c=document.createElement('canvas');c.width=c.height=100;
@@ -49,14 +67,13 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
         }
         return [max,n,Math.round(Math.sqrt(xx/n)),Math.round(Math.sqrt(yy/n))];
       },[before.toString('base64'),after.toString('base64')]);
-      await page.locator('[data-op=badge]').click();
+      await hide.evaluate(e=>e.remove());
       console.log('SPREAD',name,mode,delta);
-      if(mode==='control')expect(delta[0]).toBe(0);
-      else expect(delta[0]).toBeGreaterThan(20);
+      expect(delta[0]).toBeGreaterThan(20);
       if(mode==='svg')expect(delta[3]).toBeGreaterThan(delta[2]*1.6);
       await page.locator('[data-op=move]').click();
       await page.addStyleTag({content:'.colorProbe{animation:none!important;transform:translateX(-210px)!important}'});
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(700);
       const probeShot=async()=>page.screenshot({clip:{x:350,y:226,width:160,height:140}});
       const softness=async buffer=>page.evaluate(async bytes=>{
         const img=new Image();img.src='data:image/png;base64,'+bytes;await img.decode();
@@ -70,18 +87,15 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       const locked=await softness(await probeShot());
       console.log('PROBE',name,mode,locked);
       expect(locked[0]).toBeLessThan(80);
-      if(mode==='control')expect(locked[1]).toBeLessThan(100);
-      else expect(locked[1]).toBeGreaterThan(170);
+      expect(locked[1]).toBeGreaterThan(170);
       await page.locator('[data-op=move]').click();
       await page.mouse.move(580,690);await page.mouse.down();
-      const timing=await page.evaluate(async()=>{
-        const sheet=document.querySelector('.desk-sheet');
-        const a=sheet.animate([{transform:'translateY(0)'},{transform:'translateY(-45%)'},{transform:'translateY(0)'}],1100);
-        const times=[];while(a.playState!=='finished')times.push(await new Promise(requestAnimationFrame));
-        const diffs=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
-        return [times.length,Math.round(diffs[Math.floor(diffs.length*.95)])];
-      });
-      console.log('GLASSRESULT',name,mode,JSON.stringify({delta,timing}));
+      const region={x:970,y:145,width:200,height:380};
+      await page.waitForTimeout(500);
+      const still=await page.screenshot({clip:region});
+      await page.mouse.move(580,630,{steps:4});
+      const lifted=await page.screenshot({clip:region});
+      expect(lifted.equals(still)).toBeTruthy();
       await page.mouse.move(580,615,{steps:5});await page.mouse.up();
       await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
     }

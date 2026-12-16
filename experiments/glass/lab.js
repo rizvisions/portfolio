@@ -31,44 +31,84 @@
  let resizeTimer;
  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(calibrate,120)});
  const probe=document.createElement('div');probe.className='colorProbe';probe.hidden=true;os.append(probe);
- const modeTips={control:'Original snapshot. Press 3 to see the badge and moving color through the glass.',svg:'Live desktop. Press 1 to compare the same layout with the original Satin.'};
- // A separate fallback for engines without composited backdrop filters.
- // Mirror the rendered layout once per lock. Keep badge, probe and theme in sync.
- const optic=q('.optic');
+ // Use the site's own placement and media mapping, without loading a third-party SDK in a local file.
+ window.supabase={createClient(url,key){
+   return {
+     from(table){
+       const params=new URLSearchParams();
+       return {
+         select(cols){params.set('select',cols);return this},
+         eq(k,v){params.set(k,'eq.'+v);return this},
+         async order(k,opts){
+           params.set('order',k+(opts.ascending?'.asc':'.desc'));
+           const r=await fetch(url+'/rest/v1/'+table+'?'+params,{headers:{apikey:key},signal:AbortSignal.timeout(18000)});
+           if(!r.ok)throw Error('Media request failed '+r.status);
+           return {data:await r.json()};
+         }
+       };
+     },
+     storage:{from:bucket=>({getPublicUrl:path=>({data:{publicUrl:url+'/storage/v1/object/public/'+bucket+'/'+path.split('/').map(encodeURIComponent).join('/')}})})}
+   };
+ }};
+ const status=q('#mediaStatus');
+ function mediaStatus(){
+   const c=window.RIZVISIONS_CONTENT;
+   const broken=[...os.querySelectorAll('.photo-paper img')].some(i=>i.complete&&!i.naturalWidth);
+   status.hidden=!c.mediaLoading&&!c.mediaError&&!broken&&!!c.desktopPhotos.length;
+   status.disabled=c.mediaLoading;
+   status.textContent=c.mediaLoading?'Loading desktop media…':broken?'Some images unavailable · Retry':c.mediaError?'Media unavailable · Retry':'No desktop placements · Retry';
+ }
+ window.addEventListener('published',mediaStatus);
+ for(const event of ['load','error'])os.addEventListener(event,e=>{if(e.target.closest?.('.photo-paper'))mediaStatus()},true);
+ const modeTips={control:'Canvas Satin · Repaints the desktop artwork and badges. Moving color updates as each frame finishes.',svg:'Live Satin · Filters the desktop directly. Drag up slowly to inspect the clock and glass edge.'};
+ window.paintStudyDetails=ctx=>{
+   for(const el of os.querySelectorAll('.notification-badge')){
+     const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+     if(!r.width||s.visibility==='hidden')continue;
+     ctx.save();ctx.beginPath();ctx.roundRect(r.x,r.y,r.width,r.height,r.height/2);
+     ctx.fillStyle=s.backgroundColor;ctx.fill();ctx.strokeStyle=s.borderTopColor;
+     ctx.lineWidth=parseFloat(s.borderTopWidth);ctx.stroke();
+     ctx.font=s.fontWeight+' '+s.fontSize+' system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+     ctx.fillStyle=s.color;ctx.fillText(el.textContent.trim(),r.x+r.width/2,r.y+r.height/2);ctx.restore();
+   }
+   if(probe.hidden)return;
+   const r=probe.getBoundingClientRect(),m=new DOMMatrix(getComputedStyle(probe).transform);
+   ctx.save();ctx.translate(r.x+r.width/2,r.y+r.height/2);ctx.transform(m.a,m.b,m.c,m.d,0,0);
+   const g=ctx.createLinearGradient(-45,-45,45,45);
+   g.addColorStop(0,'#ff227b');g.addColorStop(.75,'#f62');g.addColorStop(1,'#ffdb42');
+   ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(-45,-45,90,90,22.5);ctx.fill();ctx.restore();
+ };
+ // The actual desktop stays stationary under the SVG filter. Only the exposed strip
+ // uses a sharp duplicate while the lock is raised. Remove it on unlock.
+ const clip=document.createElement('div'),optic=document.createElement('div'),reveal=document.createElement('div');
+ clip.id='liveClip';optic.className='optic';reveal.id='reveal';reveal.inert=true;
+ os.before(clip);clip.append(optic);optic.append(os);
+ document.body.append(reveal);
  let copy;
  function syncMirror(){
-   if(lock.hidden||document.body.dataset.optic==='control'||!fallback){
-     optic.replaceChildren();copy=null;return;
+   if(lock.hidden||document.body.dataset.optic==='control'){
+     reveal.replaceChildren();copy=null;return;
    }
    if(!copy){
      copy=os.cloneNode(true);
-     copy.inert=true;
      copy.removeAttribute('id');
      copy.querySelector('#desktopTikTok')?.classList.add('copyTikTok');
-     copy.querySelectorAll('script,iframe,audio,video').forEach(el=>el.remove());
+     copy.querySelectorAll('script,iframe,audio').forEach(el=>el.remove());
      copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
-     const holder=document.createElement('div');holder.className='mirror';
-     holder.append(copy);optic.replaceChildren(holder);
+     reveal.replaceChildren(copy);
    }
    copy.dataset.wallpaper=os.dataset.wallpaper;
-   copy.classList.toggle('noBadges',os.classList.contains('noBadges'));
    const twin=copy.querySelector('.colorProbe');
    twin.hidden=probe.hidden;
    if(!probe.hidden){
-     const original=probe.getAnimations()[0],other=twin.getAnimations()[0];
-     if(original&&other)other.currentTime=original.currentTime;
+     const a=probe.getAnimations()[0],b=twin.getAnimations()[0];
+     if(a&&b)b.currentTime=a.currentTime;
    }
  }
- const fallback=!/Chrome|Chromium/.test(navigator.userAgent)||!CSS.supports('backdrop-filter','url(#satin-field)');
- if(fallback){
-    document.body.dataset.copy='';
-    modeTips.svg='Satin on a desktop copy. Open in desktop Chrome for live filtering.';
-    q('[data-mode=svg]').lastChild.data='Satin (copy)';
- }
+ new MutationObserver(()=>{copy=null;syncMirror()}).observe(q('#desktopPhotos'),{childList:true});
  function update(){
    syncMirror();
    q('[data-op=move]').setAttribute('aria-pressed',String(!probe.hidden));
-   q('[data-op=badge]').setAttribute('aria-pressed',String(!os.classList.contains('noBadges')));
    const mode=document.body.dataset.optic;
    for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
    for(const b of panel.querySelectorAll('[data-wall]'))b.setAttribute('aria-pressed',b.dataset.wall===os.dataset.wallpaper);
@@ -89,6 +129,8 @@
    const btn=e.target.closest('button');if(!btn)return;
    e.stopPropagation();
    const {mode,wall,op}=btn.dataset;
+   if(op==='retry'&&!status.disabled){window.RIZVISIONS_CONTENT.mediaLoading=true;mediaStatus();window.reloadPublished()}
+   if(mode&&mode!==document.body.dataset.optic&&!lock.hidden)sheet.endWake?.();
    if(mode){
      document.body.dataset.optic=mode;
      if(lock.hidden)labDesktop.playFocusIntro(true);
@@ -99,8 +141,7 @@
 
    }
    if(op==='fold'){const folded=panel.classList.toggle('fold');btn.textContent=folded?'+':'−';btn.title=folded?'Expand controls':'Collapse controls'}
-   if(op==='move'){probe.hidden=!probe.hidden;btn.lastElementChild.textContent=probe.hidden?'OFF':'ON'}
-   if(op==='badge')btn.lastElementChild.textContent=os.classList.toggle('noBadges')?'OFF':'ON';
+   if(op==='move'){probe.hidden=!probe.hidden;btn.lastElementChild.textContent=probe.hidden?'OFF':'ON';if(!lock.hidden&&document.body.dataset.optic==='control')sheet.refreshControl()}
    if(op==='entry')replay();
    if(op==='peek'){if(lock.hidden)labDesktop.playFocusIntro(true);else lock.click()}
    update();
@@ -112,5 +153,5 @@
    if(e.key.toLowerCase()==='h')panel.hidden=!panel.hidden;
  });
  new MutationObserver(update).observe(lock,{attributes:true,attributeFilter:['hidden']});
- update();
+ window.addEventListener("DOMContentLoaded",()=>{copy=null;update();mediaStatus()});
 })();

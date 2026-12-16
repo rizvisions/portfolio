@@ -10,7 +10,8 @@ export function build(){
   html=html.replace(/<link rel="stylesheet"[^>]+>/g,'');
   let app=read('app.js').replace('rizvisions-os-v10.6','glass-study-private')
     .replace('let state = loadState();','let state = clone(DEFAULT_STATE); state.wallpaper="dark";')
-    .replace('window.pocketSDK.then(discoverMediaLibrary);','')
+    .replace('window.pocketSDK.then(discoverMediaLibrary);','window.reloadPublished=discoverMediaLibrary;discoverMediaLibrary();')
+    .replace('      refreshMediaSurfaces();\n    }\n  }','      refreshMediaSurfaces();window.dispatchEvent(new Event("published"));\n    }\n  }')
     .replace(/  const mobile = [^\n]+\n  if \(!window.isTabletOS[^\n]+/,'  const mobile=false;')
     .replace('  } else init();','  } else {window.labDesktop={setWallpaper,playFocusIntro,openApp,closeWindow};init()}');
   // Only run the old snapshot pipeline when comparing with the control.
@@ -26,17 +27,43 @@ export function build(){
     };
     function catchIntro(){`)
     .replace('    requestAnimationFrame(draw);','    sheet.refreshControl=schedule;requestAnimationFrame(draw);');
-  const shots=['camera-bw','chicago-skyline','hasselblad','chicago-river-bw'].map((name,i)=>({
-    id:name,displayName:['Camera','Chicago','Hasselblad','River'][i],src:'assets/photos/'+name+'.jpg',type:'image',
-    x:[19,81,83,16][i],y:[32,31,54,57][i],rotation:[-9,8,-5,6][i]
-  }));
-  html=html.replace('<canvas class="glassFilm"></canvas>','<i class="optic"></i><canvas class="glassFilm"></canvas>').replace('<body class="focus-pending">','<body class="focus-pending" data-optic="svg">');
-  html=html.replace("animate(node.querySelector('.glassFilm'),","animate(node.querySelector(document.body.dataset.optic==='control'?'.glassFilm':'.optic'),");
+  app=app.replace('        cover(img,r.left,r.top,r.width,r.height);',`
+        ctx.save();
+        if(img.matches('#desktopTikTok,.dock-item[data-app=tiktok] img')){
+          ctx.beginPath();ctx.roundRect(r.left+r.width*.055,r.top+r.height*.055,r.width*.89,r.height*.89,r.width*.22);ctx.clip();
+        }
+        cover(img,r.left,r.top,r.width,r.height);ctx.restore();`)
+    .replace('      return ctx.getImageData(0,0,w,h);',`
+      window.paintStudyDetails(ctx);
+      return ctx.getImageData(0,0,w,h);`)
+    .replace('if(!finished)await focusIntro.waitForRest();','if(!finished&&os.querySelector(".colorProbe").hidden)await focusIntro.waitForRest();')
+    .replace('if(dirty){dirty=false;schedule()}',`if(!finished&&document.body.dataset.optic==='control'&&!os.querySelector('.colorProbe').hidden){
+        dirty=false;requestAnimationFrame(draw);
+      }else if(dirty){dirty=false;schedule()}`)
+    .replace('sheet.refreshControl=schedule;', 'sheet.refreshControl=draw;sheet.endWake=catchIntro;');
+  // Clip the filtered desktop in viewport coordinates on the same timeline as Rise.
+  const rise=read('phone.js').replace('    function captureSurfaces(){',`
+    const clip=desktop&&document.querySelector('#liveClip');
+    function cut(d){
+      const r=Math.min(48,d*.55)+'px';
+      return 'inset(0px 0px '+d+'px round 0px 0px '+r+' '+r+')';
+    }
+    if(clip)clip.style.clipPath=cut(0);
+    function captureSurfaces(){`)
+    .replace('      dist=d;', '      dist=d;if(clip)clip.style.clipPath=cut(d);')
+    .replace('      flight=tracks;',`      if(clip)tracks.push(clip.animate(back.map(({transform,offset})=>({clipPath:cut(new DOMMatrix(transform).m42),offset})),opts));
+      flight=tracks;`)
+    .replace('      const from=dist;', '      const from=dist;')
+    .replace('      for(const layer of surfaces)tracks.push',`      if(clip)tracks.push(clip.animate([{clipPath:cut(from)},{clipPath:cut(target)}],opts));
+      for(const layer of surfaces)tracks.push`);
+  html=html.replace('<body class="focus-pending">','<body class="focus-pending" data-optic="svg">');
+  html=html.replace("animate(node.querySelector('.glassFilm'),","animate(document.body.dataset.optic==='control'?node.querySelector('.glassFilm'):document.querySelector('.optic'),");
+  const config=read('supabase-config.js').replace(/^.*adminEmail.*$/m,'');
   html+='<style>' +read('styles.css')+read('phone.css')+'</style>'+read('experiments/glass/panel.html')+
-    script(read('site-content.js')+'\nObject.assign(window.RIZVISIONS_CONTENT,{mediaLoading:false,desktopPhotos:'+JSON.stringify(shots)+'});')+
-    script(read('terminal-engine.js'))+script(read('phone.js').replace('.glassFilm,.frostSource','.glassFilm,.frostSource,.optic'))+
+    script(read('site-content.js')+'\n'+config)+
+    script(read('terminal-engine.js'))+script(rise)+
     script('document.getElementById("desktopTikTok").src=window.tiktokIcon;')+
-    script(app)+script(read('experiments/glass/lab.js'))+'</body></html>';
+    script(read('experiments/glass/lab.js'))+script(app)+'</body></html>';
   return html.replace(/(?<!\/)assets\/(?:icons|brand|photos)\/[\w./-]+\.(?:png|jpg|svg)(?:\?v=\w+)?/g,src=>{
     const f=src.split('?')[0],file=path.resolve(here,'../..',f);
     if(!fs.existsSync(file))return src;
