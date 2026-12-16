@@ -2135,7 +2135,9 @@
     observer.observe(desktopPhotosRoot,{childList:true});
     os.addEventListener('load',schedule,true);
     window.addEventListener('resize',schedule);
+    let interruptWake;
     window.bindRise(focusIntro,sheet,matchMedia('(prefers-reduced-motion: reduce)'),()=>{
+      interruptWake?.();
       finished=true;observer.disconnect();
       os.removeEventListener('load',schedule,true);
       window.removeEventListener('resize',schedule);
@@ -2149,6 +2151,10 @@
       focusIntro.onpointercancel=focusIntro.onlostpointercapture=focusIntro.waitForRest=null;
     },true);
     draw();
+    if(!quiet() && sheet.animate){
+      interruptWake=window.playLockWake(sheet,face);
+      sheet.connectWake(focusIntro,false);
+    }
     // Read final icon positions after the desktop entrance settles.
     Promise.allSettled(os.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished)).then(schedule);
   }
