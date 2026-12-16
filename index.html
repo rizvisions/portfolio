@@ -422,7 +422,7 @@
         }
         followWake();
         wake.finished.then(restore,restore);
-        animate(node.querySelector('.glassFilm'),[{filter:'blur(17px)'},{filter:'blur(0px)'}],1800);
+        animate(node.querySelector('.glassFilm')||document.getElementById('satinOptic'),[{filter:'blur(17px)'},{filter:'blur(0px)'}],1800);
         animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}],1800);
         for(const label of node.querySelectorAll('.desk-date,.desk-login')){
           animate(label,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}],1800);
@@ -455,11 +455,33 @@
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=sharedRim1" />
   <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=sharedRim1">
 
+  <style>
+    #satinClip,#satinOptic,#satinReveal{display:contents}
+    #satinClip #os{transition:none}
+    body.satin-active :is(#satinClip,#satinOptic,#satinReveal){display:block;position:absolute;inset:0}
+    body.satin-active #satinClip{z-index:1;background:var(--locked-wall)}
+    body.satin-active #satinOptic{transform:translateZ(0);will-change:transform;isolation:isolate}
+    body.satin-active #satinClip #os, #satinReveal>.os{isolation:isolate;position:relative;z-index:0;background:var(--wall-base)}
+    body.satin-active #satinClip #os{filter:url(#satin-field)}
+    body.satin-active #os>.menu-bar{visibility:hidden}
+    body.satin-active .desk-sheet{background:transparent}
+    #satinReveal{z-index:0;pointer-events:none}
+    #satinReveal .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
+  </style>
+  <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feGaussianBlur id="spread" in="SourceGraphic" stdDeviation="3.16 17.17" edgeMode="duplicate" result="soft"/>
+<feImage id="grooves" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="field"/>
+<feDisplacementMap id="bend" in="soft" in2="field" scale="6" xChannelSelector="R" yChannelSelector="G" result="refracted"/>
+<feGaussianBlur in="refracted" stdDeviation="0.8 0.01" edgeMode="duplicate" result="smooth"/>
+<feColorMatrix in="smooth" type="saturate" values="1.32" result="color"/>
+<feImage id="shine" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="light"/>
+<feBlend in="light" in2="color" mode="soft-light"/>
+</filter></defs></svg>
   <button type="button" class="focus-intro" id="focusIntro">
     <span class="desk-sheet ready preroll">
-    <canvas class="glassFilm"></canvas>
     <span class="desk-date"></span>
-    <span class="desk-digits" data-frost><i class="frostWindow"><canvas class="frostSource"></canvas></i></span>
+    <span class="desk-digits" data-frost><i class="frostWindow"></i></span>
     <span class="desk-login"><img src="assets/icons/macos/rizvisions.png" alt="" draggable="false"><strong>Rizvisions</strong><small>Click to enter</small></span>
     <i class="rim"></i></span>
   </button>
@@ -720,8 +742,8 @@
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=riseDesktop1"></script>
+  <script src="phone.js?v=satinReturn1"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=desktopFilm2"></script>
+  <script src="app.js?v=satinReturn1"></script>
 </body>
 </html>
