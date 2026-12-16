@@ -358,3 +358,21 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await page.mouse.up();
   await expect(lock).toBeHidden();
 });
+
+test('desktop uses the mobile Wake, Develop and glint timings without a navy overlay',async({page})=>{
+  await page.addInitScript(()=>{
+    const animate=Element.prototype.animate;
+    window.entrance=[];
+    Element.prototype.animate=function(frames,options){
+      if(this.closest('.desk-sheet'))window.entrance.push([options.duration,options.delay,frames[0].filter??null,frames[0].opacity??null]);
+      return animate.call(this,frames,options);
+    };
+  });
+  await page.goto('/');
+  expect(await page.evaluate(()=>window.entrance)).toEqual([
+    [900,0,null,null],[1800,0,'blur(17px)',null],
+    [1800,0,'blur(6px)',.32],[680,650,null,null]
+  ]);
+  expect(await page.locator('.desk-sheet').evaluate(el=>getComputedStyle(el,'::before').content)).toBe('none');
+  await expect(page.locator('#focusIntro .wakeShade')).toHaveCount(0);
+});
