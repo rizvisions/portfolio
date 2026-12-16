@@ -406,13 +406,14 @@ test('desktop glass includes a posterless video and its paper, with blue selecti
   await page.locator('.cc-focus-row[data-action=lock]').click();
   await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
   const box=await card.locator('video').boundingBox();
-  const buffer=await page.screenshot({clip:{x:Math.floor(box.x+box.width/2)-4,y:Math.floor(box.y+box.height/2),width:8,height:Math.ceil(box.height/2)+15}});
+  // Sample red away from the white play badge, and paper beneath the video.
+  const buffer=await page.screenshot({clip:{x:Math.floor(box.x+box.width/2)-34,y:Math.floor(box.y+box.height/2),width:40,height:Math.ceil(box.height/2)+15}});
   const [red,green,paper]=await page.evaluate(async bytes=>{
     const img=new Image();img.src='data:image/png;base64,'+bytes;await img.decode();
     const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
     const g=c.getContext('2d');g.drawImage(img,0,0);
-    const pixel=y=>g.getImageData(4,y,1,1).data;
-    return [pixel(0)[0],pixel(0)[1],pixel(c.height-9)[1]];
+    const pixel=(y,x=4)=>g.getImageData(x,y,1,1).data;
+    return [pixel(0)[0],pixel(0)[1],pixel(c.height-9,34)[1]];
   },buffer.toString('base64'));
   expect(red).toBeGreaterThan(190);
   expect(green).toBeLessThan(70);
@@ -438,7 +439,8 @@ test('Control Center returns the glass from above without replaying Wake',async(
     await page.locator('.cc-focus-row[data-action=lock]').click();
     await expect(lock.locator('.wakeShade')).toHaveCount(0);
     const paths=await page.evaluate(()=>window.returns);
-    expect(paths).toHaveLength(n);
+    expect(paths).toHaveLength(2*n-1);
+    if(n>1)expect(paths.at(-2)).toEqual([0,-page.viewportSize().height]);
     expect(paths.at(-1)[0]).toBe(-page.viewportSize().height);
     expect(paths.at(-1).at(-1)).toBe(0);
     await lock.evaluate(el=>el.waitForRest());
