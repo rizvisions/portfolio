@@ -437,6 +437,11 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(first).toBeVisible();
   await expect(boot.locator('time .frostSource')).toBeVisible();
   expect(await first.evaluate(c=>{
+    // The upper right widget already has a bright hat and dark hoodie
+    // before the launcher script or photo library is available.
+    const ctx=c.getContext('2d');
+    const pixel=(x,y)=>ctx.getImageData(x,y,1,1).data[0];
+    if(pixel(282,62)-pixel(313,144)<65)throw Error('Missing first-paint cover');
     window.firstFilm=c;
     window.firstLock=c.closest('#firstPaint');
     window.firstSurface=window.firstLock.parentElement;
@@ -870,7 +875,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
   }
 });
 
-test('Rise glass accepts a late real photo without repainting the startup canvas',async({page})=>{
+test('Rise glass keeps its cover until unlock even when a different photo arrives late',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   let release;
@@ -891,11 +896,14 @@ test('Rise glass accepts a late real photo without repainting the startup canvas
   await page.goto('/',{waitUntil:'domcontentloaded'});
   const film=page.locator('#lock.livePocket .glassFilm');
   await expect(film).toHaveCSS('opacity','0',{timeout:10000});
+  const cover=await page.locator('#feature img').getAttribute('src');
+  expect(cover.startsWith('data:image/webp;base64,')).toBe(true);
+  await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',288);
   await page.waitForTimeout(900);
   release();
   await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open Older Landscape Photo');
   for(const selector of ['#feature','.pocketReveal .glass-feature']){
-    await expect(page.locator(selector+' img')).toHaveJSProperty('naturalWidth',200);
+    expect(await page.locator(selector+' img').getAttribute('src')).toBe(cover);
   }
   expect(await page.evaluate(()=>window.startupRepaints)).toBe(0);
   await expect(film).toHaveCSS('opacity','0');
@@ -903,4 +911,32 @@ test('Rise glass accepts a late real photo without repainting the startup canvas
   await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',200);
   await page.locator('#feature').click();
   await expect(page.locator('.p-view img')).toBeVisible();
+});
+
+test('Rise glass first cue climbs gradually even after a stalled frame',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.addInitScript(()=>{
+    const raf=window.requestAnimationFrame.bind(window);
+    window.samples=[];
+    window.requestAnimationFrame=fn=>{
+      if(fn.name!=='rise')return raf(fn);
+      return raf(now=>{
+        // Simulate a missed 260 ms of rendering immediately after launch.
+        fn(now+(window.samples.length?260:0));
+        const y=id=>document.getElementById(id).getBoundingClientRect().top;
+        window.samples.push([-y('lock'),y('pocketClip'),y('pocketOptic')]);
+      });
+    };
+  });
+  await page.goto('/');
+  await page.waitForFunction(()=>window.samples.some(([d])=>d>44)&&window.samples.at(-1)[0]===0,null,{timeout:15000});
+  const samples=await page.evaluate(()=>window.samples);
+  expect(samples[0][0]).toBeCloseTo(0,1);
+  for(let i=1;i<samples.length;i++){
+    const [lift,edge,optic]=samples[i];
+    expect(Math.abs(lift-samples[i-1][0])).toBeLessThan(7.1);
+    expect(Math.abs(lift+edge)).toBeLessThan(1);
+    expect(Math.abs(optic)).toBeLessThan(1);
+  }
 });
