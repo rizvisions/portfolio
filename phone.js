@@ -5,10 +5,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   document.body.className='pocket-mode';
   const root=document.querySelector('#os');
   root.classList.add('pocket');
-  root.innerHTML=`<div id="stage"><div id="pocketClip"><div id="pocketOptic"><div id="wall" aria-hidden="true"></div><main id="launcher"><div class="p-stack">
+  root.innerHTML=`<div id="stage"><div id="pocketClip"><div id="pocketField"><div id="pocketOptic"><div id="wall" aria-hidden="true"></div><main id="launcher"><div class="p-stack">
     <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Local</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"></button></div>
     <div class="p-icons"></div></div>
-    <nav class="p-dock" aria-label="Dock"></nav></main></div></div></div>
+    <nav class="p-dock" aria-label="Dock"></nav></main></div></div></div></div>
     <section id="pane" hidden><header><button id="p-back"></button><strong></strong></header><div class="window-body"></div><button id="grab" aria-label="Go to home screen"></button></section>`;
   const q=s=>root.querySelector(s), home=q('#launcher'), pane=q('#pane'), body=q('.window-body');
   // Never detach or reparent a live iframe: either operation reloads its document.
@@ -500,7 +500,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     function clearGlass(){
 
       disposeGlass?.();disposeGlass=null;
-      pocketClip.style.clipPath='';
+      pocketClip.style.transform=pocketClip.style.borderRadius='';
+      pocketClip.firstElementChild.style.transform='';
       touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
       if(queueAfterUnlock&&picks.length){queueAfterUnlock=false;slot=-1;rotate()}
@@ -1052,7 +1053,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
 
 
 // One physical model for both locks. Only desktop accepts a stationary click.
-window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip=null,returning=false){
+window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,boundary=null,returning=false){
+    // A clip-path can paint one frame behind the compositor on mobile.
+    // Move the overflow boundary with the rim and counter-move the field.
+    const clip=desktop?boundary:null,slider=desktop?null:boundary;
     const rim=lock.querySelector('.rim');
     let drag=null,dist=0,open=false,flight=null,surfaces=[];
     function cut(d){
@@ -1063,6 +1067,7 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
     function captureSurfaces(){
       surfaces=[...lock.querySelectorAll('.glassFilm,.frostSource')];
       if(!desktop&&!surfaces.length)surfaces.push(lock.querySelector('.veil'));
+      if(slider&&lock.classList.contains('livePocket'))surfaces.push(slider.firstElementChild);
     }
     const translate=d=>'translate3d(0,'+d+'px,0)';
     let idle,attempt=0,interacted=false;
@@ -1102,6 +1107,7 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
       for(const list of [frames,back,corners,shine,cuts])for(const frame of list)frame.offset/=elapsed;
       const opts={duration:elapsed*1000,easing:'linear',fill:'forwards'};
       const tracks=[lock.animate(frames,opts),...surfaces.map(layer=>layer.animate(back,opts)),lock.animate(corners,opts),rim.animate(shine,opts)];
+      if(slider)tracks.push(slider.animate(frames,opts),slider.animate(corners,opts));
       if(clip)tracks.push(clip.animate(cuts,opts));
       flight=tracks;
       Promise.all(tracks.map(a=>a.finished)).then(()=>{
@@ -1125,10 +1131,12 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
       dist=d;
       if(clip)clip.style.clipPath=cut(d);
       lock.style.transform=translate(-d);
+      if(slider)slider.style.transform=translate(-d);
       for(const layer of surfaces)layer.style.transform=translate(d);
       if(d<90||lock.style.borderBottomLeftRadius!=='48px'){
         const radius=Math.min(48,d*.55)+'px';
         lock.style.borderRadius='0 0 '+radius+' '+radius;
+        if(slider)slider.style.borderRadius=lock.style.borderRadius;
       }
       rim.style.opacity=Math.min(1,d/42);
     }
@@ -1152,7 +1160,9 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
       const slope=Math.min(.83,.30+velocity*duration/remaining*.24);
       const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
       const from=dist;
-      const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
+      const travel=[{transform:translate(-from)},{transform:translate(-target)}];
+      const tracks=[lock.animate(travel,opts)];
+      if(slider)tracks.push(slider.animate(travel,opts));
       if(clip)tracks.push(clip.animate([{clipPath:cut(from)},{clipPath:cut(target)}],opts));
       for(const layer of surfaces)tracks.push(layer.animate([{transform:translate(from)},{transform:translate(target)}],opts));
       flight=tracks;
@@ -1164,7 +1174,7 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
     }
     // Re-lock travels the entry path in reverse. The existing catch logic
     // can interrupt the descent at its current height without a jump.
-    if(returning&&clip&&!reduced.matches){
+    if(returning&&boundary&&!reduced.matches){
       const h=touch.clientHeight;
       const opts={duration:460,easing:'cubic-bezier(.24,.30,.28,1)',fill:'forwards'};
       const frames=[h,Math.min(87,h),Math.min(42,h),0].map(d=>({
@@ -1175,10 +1185,16 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,clip
       captureSurfaces();
       const tracks=[
         ...surfaces.map(layer=>layer.animate(frames.map(({offset})=>({offset,transform:translate((1-offset)*h)})),opts)),
-        lock.animate(frames.map(({offset,transform,borderRadius})=>({offset,transform,borderRadius})),opts),
-        clip.animate(frames.map(({offset,clipPath})=>({offset,clipPath})),opts),
         rim.animate(frames.map(({offset,opacity})=>({offset,opacity})),opts)
       ];
+      if(slider){
+        const travel=frames.map(({offset,transform})=>({offset,transform}));
+        const corners=frames.map(({offset,borderRadius})=>({offset,borderRadius}));
+        for(const el of [lock,slider])tracks.push(el.animate(travel,opts),el.animate(corners,opts));
+      }else{
+        tracks.push(lock.animate(frames.map(({offset,transform,borderRadius})=>({offset,transform,borderRadius})),opts),
+          clip.animate(frames.map(({offset,clipPath})=>({offset,clipPath})),opts));
+      }
       flight=tracks;
       Promise.all(tracks.map(a=>a.finished)).then(()=>{
         if(flight!==tracks)return;

@@ -436,11 +436,12 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 .prefs input[switch]{appearance:auto;margin:0;flex:none;accent-color:#34c759}
 
 /* Keep the app zoom on #stage independent from the stationary optical pass. */
-#pocketClip,#pocketOptic{display:contents}
-#stage.livePocket :is(#pocketClip,#pocketOptic),.pocketReveal{display:block;position:absolute;inset:0}
-#stage.livePocket #pocketClip{z-index:1;background:var(--wall-base)}
+#pocketClip,#pocketField,#pocketOptic{display:contents}
+#stage.livePocket :is(#pocketClip,#pocketField,#pocketOptic),.pocketReveal{display:block;position:absolute;inset:0}
+#stage.livePocket :is(#pocketClip,#pocketField){will-change:transform}
+#stage.livePocket #pocketClip{overflow:hidden;z-index:1;background:var(--wall-base)}
 #stage.livePocket #pocketOptic{filter:url(#satin-field);background:var(--wall-base)}
-#stage.livePocket #pocketClip:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--wall-base),transparent 6%,transparent 94%,var(--wall-base))}
+#stage.livePocket #pocketField:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--wall-base),transparent 6%,transparent 94%,var(--wall-base))}
 .pocketReveal{pointer-events:none;overflow:hidden;z-index:0}
 #lock.livePocket.reeded{background:transparent}
 #lock.livePocket :is(.glassFilm,.frostSource){opacity:0}
