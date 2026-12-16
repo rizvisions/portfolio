@@ -343,6 +343,9 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await expect(page.locator('#os')).toHaveCSS('filter',/satin-field/);
   await expect(page.locator('#os .menu-bar')).toBeHidden();
   await expect(page.locator('#satinReveal .menu-bar')).toBeVisible();
+  await page.locator('#os').evaluate(el=>el.dataset.wallpaper='grid');
+  await expect(lock.locator('.desk-date')).toHaveCSS('color','rgb(37, 37, 39)');
+  await expect(lock.locator('.frostWindow')).toHaveCSS('background-color','rgba(34, 32, 29, 0.31)');
   const h=page.viewportSize().height;
   await page.mouse.move(500,h-80);
   await page.mouse.down();
@@ -397,15 +400,19 @@ test('desktop glass includes a posterless video and its paper, with blue selecti
   }
   await card.evaluate(el=>el.classList.remove('selected'));
   await card.locator('video').evaluate(async video=>{
-    const c=document.createElement('canvas');c.width=c.height=128;
-    const ctx=c.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,128,128);
+    const c=document.createElement('canvas');c.width=128;c.height=224;
+    const ctx=c.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,128,224);
     video.crossOrigin='anonymous';video.srcObject=c.captureStream(10);video.muted=true;
-    const playing=video.play();ctx.fillRect(0,0,128,128);await playing;
+    const playing=video.play();ctx.fillRect(0,0,128,224);await playing;
   });
   await page.locator('#controlCenterButton').click();
   await page.locator('.cc-focus-row[data-action=lock]').click();
   await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
   const box=await card.locator('video').boundingBox();
+  const preview=page.locator('#satinReveal .photo-file[data-photo-id=video-new] canvas');
+  await expect.poll(()=>preview.evaluate(c=>[c.width,c.height,...c.getContext('2d').getImageData(64,64,1,1).data.slice(0,1)])).toEqual([128,128,255]);
+  const exposed=await preview.boundingBox();
+  for(const key of ['x','y','width','height'])expect(exposed[key]).toBeCloseTo(box[key],0);
   // Sample red away from the white play badge, and paper beneath the video.
   const buffer=await page.screenshot({clip:{x:Math.floor(box.x+box.width/2)-34,y:Math.floor(box.y+box.height/2),width:40,height:Math.ceil(box.height/2)+15}});
   const [red,green,paper]=await page.evaluate(async bytes=>{
