@@ -764,8 +764,9 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await page.mouse.move(195,660,{steps:4});
   const top=(await lock.boundingBox()).y;
   expect(Math.abs(top-caught+140)).toBeLessThan(1);
-  const cut=await page.locator('#pocketClip').evaluate(el=>parseFloat(getComputedStyle(el).clipPath.split(' ')[2]));
-  expect(Math.abs(top+cut)).toBeLessThan(1);
+  const boundary=page.locator('#pocketClip');
+  expect(Math.abs(top-(await boundary.boundingBox()).y)).toBeLessThan(1);
+  await expect(boundary).toHaveCSS('overflow','hidden');
   expect(Math.abs((await optic.boundingBox()).y)).toBeLessThan(1);
   const dock=await page.locator('#launcher .p-dock').boundingBox();
   const exposed=await page.locator('.pocketReveal .p-dock').boundingBox();
@@ -777,15 +778,31 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await page.locator('#launcher [data-go=settings]').click();
   await page.evaluate(()=>{
     const animate=Element.prototype.animate;
-    window.descent=[];
+    window.descent=[];window.returnTracks=[];
     Element.prototype.animate=function(frames,opts){
+      const track=animate.call(this,frames,opts);
       if(this.id==='lock'&&frames[0].transform)window.descent.push(frames.map(f=>new DOMMatrix(f.transform).m42));
-      return animate.call(this,frames,opts);
+      if(this.closest('#lock,#pocketClip')&&opts.duration===460){
+        track.pause();window.returnTracks.push(track);
+      }
+      return track;
     };
   });
   await page.locator('[data-relock]').click();
   await expect(lock).toBeVisible();
   expect(await page.evaluate(()=>window.descent[0])).toEqual([-844,-87,-42,0]);
+  const samples=await page.evaluate(()=>[45,125,230,390].map(time=>{
+    window.returnTracks.forEach(a=>a.currentTime=time);
+    const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+    return [rect('#lock .rim').bottom,rect('#pocketClip').bottom,rect('#pocketOptic').top];
+  }));
+  for(const [edge,bottom,origin] of samples){
+    expect(Math.abs(edge-bottom)).toBeLessThan(1);
+    expect(Math.abs(origin)).toBeLessThan(1);
+  }
+  expect(samples[0][0]).toBeGreaterThan(0);
+  expect(samples[0][0]).toBeLessThan(samples[2][0]);
+  await page.evaluate(()=>window.returnTracks.forEach(a=>a.play()));
   await lock.evaluate(n=>n.parentElement.waitForRest());
   await expect(lock.locator('.wakeShade')).toHaveCount(0);
   await expect(page.locator('.pocketReveal')).toHaveCount(1);
