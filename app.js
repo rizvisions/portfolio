@@ -2082,12 +2082,13 @@
  // original works in a 900k-pixel canvas, then scales the film to the window.
  // Only the lighting and displacement maps are static. The scene stays live.
  function calibrate(){
-   const size=innerWidth+'x'+innerHeight;
+   const width=mobile?os.clientWidth:innerWidth,height=mobile?os.clientHeight:innerHeight;
+   const size=width+'x'+height;
    if(size===satinSize)return;
    satinSize=size;
-   const factor=Math.min(1,Math.sqrt(900000/(innerWidth*innerHeight)));
-   const w=Math.max(1,Math.round(innerWidth*factor)),h=128;
-   const scale=innerWidth/w,ribs=Math.max(1,Math.round(w/13));
+   const factor=Math.min(1,Math.sqrt(900000/(width*height)));
+   const w=Math.max(1,Math.round(width*factor)),h=128;
+   const scale=width/w,ribs=Math.max(1,Math.round(w/13));
    // Three box passes have variance sum(radius*(radius+1)/3).
    $('#spread').setAttribute('stdDeviation',[Math.sqrt(10)*scale,Math.sqrt(884/3)*scale].join(' '));
    $('#bend').setAttribute('scale',6*scale);
@@ -2235,7 +2236,7 @@
   const mobile = window.isTabletOS || phone.matches || location.search === "?phone";
   if (!window.isTabletOS && location.search !== "?phone") phone.addEventListener("change", () => location.reload());
   if (mobile) {
-    window.startPocket({CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
+    window.startPocket({calibrate, CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
       projectDefinitions, DOCK_CATALOG, renderNotes, wireNotesApp, renderMessages, wireMessages,
       renderInstagram, renderSpotify, renderSafari, escapeHtml});
   } else init();

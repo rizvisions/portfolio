@@ -616,6 +616,8 @@ test('lock resists taps with a saved layout and missing icon files',async({page}
   const final=page.locator('#lock.ready .glassFilm canvas');
   await expect(final).toBeVisible();
   expect(await dockPink(final)).toBeGreaterThan(45);
+  await expect(page.locator('#lock .glassFilm')).toHaveCSS('opacity','1');
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
   await unlock(page);
 });
 
@@ -722,4 +724,71 @@ test('Rise glass completes Wake and Develop before a delayed mobile script arriv
   await expect(page.locator('#lock.ready')).toBeVisible();
   await expect(page.locator('#unlockSurface .wakeShade')).toHaveCount(0);
   await expect(page.locator('#lock time')).toHaveCSS('filter','none');
+});
+
+test('Rise glass filters live pixels and reveals the sharp launcher through relock',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const lock=page.locator('#lock.livePocket'),optic=page.locator('#pocketOptic');
+  await expect(lock).toBeVisible({timeout:10000});
+  await expect(optic).toHaveCSS('filter',/satin-field/);
+  await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
+  await expect(page.locator('.pocketReveal')).toHaveJSProperty('inert',true);
+  await expect(page.locator('#launcher')).toHaveCount(1);
+  // Change only the real home screen after the cached first frame has finished.
+  await page.locator('#wall').evaluate(w=>{
+    const mark=document.createElement('div');
+    mark.style.cssText='position:absolute;left:16px;top:550px;width:64px;height:40px;background:red';
+    w.append(mark);
+  });
+  const capture=async()=>{
+    const shot=await page.screenshot();
+    await info.attach('mobile-live',{body:shot,contentType:'image/png'});
+    return page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const c=document.createElement('canvas');c.width=390;c.height=844;
+      const g=c.getContext('2d');g.drawImage(img,0,0,390,844);
+      return [570,596,625].map(y=>{const [r,g1]=g.getImageData(48,y,1,1).data;return r-g1});
+    },shot.toString('base64'));
+  };
+  const [center,blur,outside]=await capture();
+  expect(center).toBeGreaterThan(110);
+  expect(blur).toBeGreaterThan(20);
+  expect(blur).toBeLessThan(center);
+  expect(outside).toBeLessThan(20);
+  // A screenshot can span the idle nudge. Grab the current sheet and
+  // measure travel from the actual catch point, including partial bounces.
+  await page.mouse.move(195,800);await page.mouse.down();
+  const caught=(await lock.boundingBox()).y;
+  await page.mouse.move(195,660,{steps:4});
+  const top=(await lock.boundingBox()).y;
+  expect(Math.abs(top-caught+140)).toBeLessThan(1);
+  const cut=await page.locator('#pocketClip').evaluate(el=>parseFloat(getComputedStyle(el).clipPath.split(' ')[2]));
+  expect(Math.abs(top+cut)).toBeLessThan(1);
+  expect(Math.abs((await optic.boundingBox()).y)).toBeLessThan(1);
+  const dock=await page.locator('#launcher .p-dock').boundingBox();
+  const exposed=await page.locator('.pocketReveal .p-dock').boundingBox();
+  for(const key of ['x','y','width','height'])expect(exposed[key]).toBeCloseTo(dock[key],0);
+  await page.mouse.move(195,840);await page.mouse.up();
+  await unlock(page);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(optic).toHaveCSS('filter','none');
+  await page.locator('#launcher [data-go=settings]').click();
+  await page.evaluate(()=>{
+    const animate=Element.prototype.animate;
+    window.descent=[];
+    Element.prototype.animate=function(frames,opts){
+      if(this.id==='lock'&&frames[0].transform)window.descent.push(frames.map(f=>new DOMMatrix(f.transform).m42));
+      return animate.call(this,frames,opts);
+    };
+  });
+  await page.locator('[data-relock]').click();
+  await expect(lock).toBeVisible();
+  expect(await page.evaluate(()=>window.descent[0])).toEqual([-844,-87,-42,0]);
+  await lock.evaluate(n=>n.parentElement.waitForRest());
+  await expect(lock.locator('.wakeShade')).toHaveCount(0);
+  await expect(page.locator('.pocketReveal')).toHaveCount(1);
+  await unlock(page);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
 });
