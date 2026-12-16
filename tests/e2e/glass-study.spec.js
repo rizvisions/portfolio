@@ -11,7 +11,7 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
   for(const engine of [browser,await webkit.launch()]){
     const name=engine.browserType().name();
     const page=await engine.newPage({viewport:{width:1280,height:800}});
-    page.on('pageerror',e=>console.log('STUDY ERROR',name,e.message.slice(0,140)));
+    const errors=[];page.on('pageerror',e=>errors.push(e.message.slice(0,140)));
     await page.goto(pathToFileURL(path).href);
     await page.waitForTimeout(2400);
     await expect(page.locator('#os .desktop-item')).toHaveCount(12);
@@ -45,14 +45,25 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       if(mode==='control')expect(delta[0]).toBe(0);
       else expect(delta[0]).toBeGreaterThan(20);
       if(mode==='hybrid')expect(delta[2]).toBeGreaterThan(6);
-      const frame=await page.screenshot({type:'jpeg',quality:60});
-      const thumb=await page.evaluate(async bytes=>{
-        const img=new Image();img.src='data:image/jpeg;base64,'+bytes;await img.decode();
-        const c=document.createElement('canvas');c.width=480;c.height=300;
-        c.getContext('2d').drawImage(img,0,0,480,300);
-        return c.toDataURL('image/jpeg',.76).split(',')[1];
-      },frame.toString('base64'));
-      console.log('GLASSIMG',name,mode,thumb);
+      await page.locator('[data-op=move]').click();
+      await page.addStyleTag({content:'.colorProbe{animation:none!important;transform:translateX(-210px)!important}'});
+      await page.waitForTimeout(250);
+      const probeShot=async()=>page.screenshot({clip:{x:350,y:226,width:160,height:140}});
+      const softness=async buffer=>page.evaluate(async bytes=>{
+        const img=new Image();img.src='data:image/png;base64,'+bytes;await img.decode();
+        const c=document.createElement('canvas');c.width=160;c.height=140;
+        const g=c.getContext('2d');g.drawImage(img,0,0);
+        const pixels=g.getImageData(0,70,160,1).data;
+        let edge=0;
+        for(let x=24;x<46;x++)edge=Math.max(edge,Math.abs(pixels[x*4]-pixels[x*4-4]));
+        return [edge,pixels[80*4]];
+      },buffer.toString('base64'));
+      const locked=await softness(await probeShot());
+      console.log('PROBE',name,mode,locked);
+      expect(locked[0]).toBeLessThan(80);
+      if(mode==='control')expect(locked[1]).toBeLessThan(100);
+      else expect(locked[1]).toBeGreaterThan(170);
+      await page.locator('[data-op=move]').click();
       await page.mouse.move(580,690);await page.mouse.down();
       const timing=await page.evaluate(async()=>{
         const sheet=document.querySelector('.desk-sheet');
@@ -65,10 +76,28 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       await page.mouse.move(580,615,{steps:5});await page.mouse.up();
       await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
     }
+    const lock=page.locator('#focusIntro');
+    await page.keyboard.press('4');
+    await page.locator('[data-wall=maroon]').click();
+    await expect(page.locator('.mirror .os')).toHaveAttribute('data-wallpaper','maroon');
+    await page.locator('[data-op=entry]').click();
+    await expect(lock.locator('.wakeShade')).toHaveCount(1);
+    await page.waitForTimeout(1100);
+    await expect(lock).toBeVisible();
+    await page.keyboard.press('h');
+    await expect(page.locator('#study')).toBeHidden();
+    await page.keyboard.press('h');
+    await page.mouse.move(590,700);await page.mouse.down();
+    await page.mouse.move(590,280,{steps:6});await page.mouse.up();
+    await expect(lock).toBeHidden();
+    await page.keyboard.press('5');
+    await expect(lock).toBeVisible();
+    await expect(page.locator('.optic')).toHaveCSS('transform','none');
     await page.locator('[data-op=peek]').click();
-    await expect(page.locator('#focusIntro')).toBeHidden();
+    await expect(lock).toBeHidden();
     await page.locator('[data-mode=hybrid]').click();
-    await expect(page.locator('#focusIntro')).toBeVisible();
+    await expect(lock).toBeVisible();
+    expect(errors).toEqual([]);
     await page.close();
     if(engine!==browser)await engine.close();
   }

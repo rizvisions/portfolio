@@ -12,7 +12,7 @@
 #study footer{padding:5px 9px;justify-content:space-between}
 #study footer button{width:24px;height:24px;background:var(--swatch);box-shadow:0 0 0 1px #ffffff33;border-radius:50%}
 #study footer button[aria-pressed=true]{outline:1.5px solid white;outline-offset:3px}
-#study p{color:#c7c7cc;font-size:11px;margin:10px 7px;min-height:45px}
+#study p{line-height:1.45;color:#c7c7cc;font-size:11px;margin:10px 7px;min-height:64px}
 #study button b{margin-left:auto;font-size:10px;color:#bbb}
 #study.fold{width:auto}#study.fold main{display:none}#study.fold header{padding:0}
 #study [data-op=entry]{justify-content:center;background:white;color:#111;font-weight:600}
@@ -31,9 +31,22 @@ body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter
 .optic .mirror .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
 :is([data-optic=svg],[data-optic=hybrid]) .optic:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#1e171009,transparent 3px,#ffffff11 4px,transparent 7px,#15100a0a 13px);mask-image:linear-gradient(transparent,#000 8%,#000b 91%,transparent)}
 #os.noBadges .notification-badge{visibility:hidden}
-.colorProbe{position:absolute;z-index:100000;left:50%;top:37%;width:90px;height:90px;margin:-45px;border-radius:25%;background:linear-gradient(135deg,#ff227b,#f62 75%,#ffdb42);animation:sweep 3s ease-in-out infinite alternate;pointer-events:none}
+/* Contain every desktop child beneath the sheet, even during compositor changes. */
+#os{isolation:isolate;position:relative;z-index:0}
+.colorProbe[hidden]{display:none!important}
+.colorProbe{position:absolute;z-index:9500;left:50%;top:37%;width:90px;height:90px;margin:-45px;border-radius:25%;background:linear-gradient(135deg,#ff227b,#f62 75%,#ffdb42);animation:sweep 3s ease-in-out infinite alternate;pointer-events:none}
 @keyframes sweep{from{transform:translateX(-25vw) rotate(0)}to{transform:translateX(25vw) rotate(165deg)}}
-@media(max-height:645px){#study{top:10px;max-height:94vh;overflow:auto}}
+@media(max-height:715px){#study{top:10px;max-height:94vh;overflow:auto}}
+#study button:focus-visible{outline:2px solid #95cbff}
+#study [data-op] b{font-weight:600}
+#study [aria-pressed=true] b{color:#aaecbe}
+#study [data-op=entry]{margin-top:6px}
+#study small{display:block;text-align:center;font:11px/1.4 system-ui;color:#ccc;padding-top:8px}
+
+.optic{font-style:normal}
+body[data-copy] .optic{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--desk-wall)}
+body[data-copy][data-optic=native] .mirror{filter:blur(10px) saturate(132%)}
+body[data-copy][data-optic=svg] .mirror{filter:blur(8px) saturate(132%)}
 </style>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
 <defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
@@ -57,5 +70,6 @@ body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter
 <button data-op="peek">Show desktop<kbd>5</kbd></button>
 <p></p>
 <button data-op="entry">Replay entrance</button>
+<small>H hides or shows this panel</small>
 </main>
 </aside>

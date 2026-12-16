@@ -9,13 +9,13 @@
  }
  q('#grooves').setAttribute('href',stripe.toDataURL());
  const probe=document.createElement('div');probe.className='colorProbe';probe.hidden=true;os.append(probe);
- const modeTips={control:'Rebuilt snapshot. Toggle the badge or moving color to see what’s missing.',native:'Live blur. Watch the red badge above Messages as you toggle it.',svg:'Live directional blur. If edges stay sharp, this browser skipped the SVG filter.',hybrid:'A synced desktop copy with soft ridges. Try the unread badge and moving color.'};
+ const modeTips={control:'Snapshot. The badge and moving color are missing here. Switch to 2–4 to see them.',native:'Live blur. Watch the red badge above Messages as you toggle it.',svg:'Live fluted glass. Try Moving color, then drag up slowly to reveal the sharp square.',hybrid:'A synced desktop copy with soft ridges. Try the unread badge and moving color.'};
  // A separate fallback for engines without composited backdrop filters.
  // Mirror the rendered layout once per lock. Keep badge, probe and theme in sync.
  const optic=q('.optic');
  let copy;
  function syncMirror(){
-   if(lock.hidden||document.body.dataset.optic!=='hybrid'){
+   if(lock.hidden||document.body.dataset.optic==='control'||(!fallback&&document.body.dataset.optic!=='hybrid')){
      optic.replaceChildren();copy=null;return;
    }
    if(!copy){
@@ -37,11 +37,17 @@
      if(original&&other)other.currentTime=original.currentTime;
    }
  }
- if(/AppleWebKit/.test(navigator.userAgent)&&!/Chrome|Chromium/.test(navigator.userAgent)){
-    modeTips.native=modeTips.svg='If the desktop stays sharp here, use 4 for the filtered copy or try Chrome.';
+ const fallback=!/Chrome|Chromium/.test(navigator.userAgent)||!CSS.supports('backdrop-filter','url(#satin-field)');
+ if(fallback){
+    document.body.dataset.copy='';
+    modeTips.native=modeTips.svg='Using a blurred copy here. Open in desktop Chrome for direct filtering.';
+    q('[data-mode=native]').lastChild.data='Blur (copy)';
+    q('[data-mode=svg]').lastChild.data='Ridges (copy)';
  }else document.body.dataset.optic='svg';
  function update(){
    syncMirror();
+   q('[data-op=move]').setAttribute('aria-pressed',String(!probe.hidden));
+   q('[data-op=badge]').setAttribute('aria-pressed',String(!os.classList.contains('noBadges')));
    const mode=document.body.dataset.optic;
    for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',b.dataset.mode===mode);
    for(const b of panel.querySelectorAll('[data-wall]'))b.setAttribute('aria-pressed',b.dataset.wall===os.dataset.wallpaper);
@@ -50,11 +56,14 @@
  }
  function replay(){
    if(lock.hidden)return labDesktop.playFocusIntro(true);
-   if(sheet.waking)return;
-   lock.click();
-   const observer=new MutationObserver(()=>{if(lock.hidden){observer.disconnect();labDesktop.playFocusIntro(true)}});
-   observer.observe(lock,{attributes:true,attributeFilter:['hidden']});
+   sheet.replay?.();
  }
+ function wallpaperChanged(){
+   sheet.style.setProperty('--desk-wall',getComputedStyle(os).getPropertyValue('--wall-base'));
+   if(!lock.hidden&&document.body.dataset.optic==='control')sheet.refreshControl?.();
+   update();
+ }
+ new MutationObserver(wallpaperChanged).observe(os,{attributes:true,attributeFilter:['data-wallpaper']});
  panel.onclick=e=>{
    const btn=e.target.closest('button');if(!btn)return;
    e.stopPropagation();
@@ -66,10 +75,9 @@
    }
    if(wall){
      labDesktop.setWallpaper(wall,false);
-     sheet.style.setProperty('--desk-wall',getComputedStyle(os).getPropertyValue('--wall-base'));
-     if(!lock.hidden&&document.body.dataset.optic==='control')sheet.refreshControl();
+
    }
-   if(op==='fold')btn.textContent=panel.classList.toggle('fold')?'+':'−';
+   if(op==='fold'){const folded=panel.classList.toggle('fold');btn.textContent=folded?'+':'−';btn.title=folded?'Expand controls':'Collapse controls'}
    if(op==='move'){probe.hidden=!probe.hidden;btn.lastElementChild.textContent=probe.hidden?'OFF':'ON'}
    if(op==='badge')btn.lastElementChild.textContent=os.classList.toggle('noBadges')?'OFF':'ON';
    if(op==='entry')replay();
@@ -77,7 +85,7 @@
    update();
  };
  window.addEventListener('keydown',e=>{
-   if(e.target.closest('input,textarea,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.repeat||e.target.closest('input,textarea,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return;
    if(/^[1-4]$/.test(e.key))panel.querySelectorAll('[data-mode]')[+e.key-1].click();
    if(e.key==='5')q('[data-op=peek]').click();
    if(e.key.toLowerCase()==='h')panel.hidden=!panel.hidden;
