@@ -1651,9 +1651,8 @@ body.desktop-ready .dock-wrap { transition-delay: .2s; }
 #focusIntro:active{cursor:grabbing}
 .desk-sheet{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:hidden;
  background:var(--desk-wall);isolation:isolate}
-.desk-sheet .glassFilm,.desk-sheet .rim{position:absolute;inset:0;width:100%;height:100%}
+.desk-sheet .glassFilm{position:absolute;inset:0;width:100%;height:100%}
 .desk-sheet .glassFilm{z-index:-2}
-.desk-sheet .rim{display:none}
 .desk-date,.desk-login{text-shadow:0 1px 5px #241b1238;letter-spacing:-.025em}
 body:has(#os[data-wallpaper="grid"]) .desk-login{color:#252527}
 .desk-date{margin-top:clamp(22px,11vh,150px);font-size:clamp(18px,3.1vh,40px);font-weight:550}

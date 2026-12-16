@@ -346,6 +346,12 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await page.mouse.down();
   await page.mouse.move(500,h-158,{steps:5});
   expect((await sheet.boundingBox()).y).toBeCloseTo(-78,0);
+  const rim=sheet.locator('.rim');
+  await expect(rim).toHaveCSS('opacity','1');
+  await expect(rim).toHaveCSS('height','30px');
+  await expect(rim).toHaveCSS('mask-image',/linear-gradient/);
+  const edge=await rim.boundingBox();
+  expect(edge.y+edge.height).toBeCloseTo(h-78,0);
   for(const layer of ['.glassFilm','.frostSource']){
     expect(Math.abs((await lock.locator(layer).boundingBox()).y)).toBeLessThan(2);
   }
@@ -404,5 +410,5 @@ test('desktop glass includes a posterless video and its paper, with blue selecti
     const center=pixel(box.y+box.height/2),paper=pixel(box.bottom+7);
     return center[0]>190&&center[1]<70&&paper[1]>50;
   })).toBe(true);
-  await expect(page.locator('.desk-sheet .rim')).toHaveCSS('display','none');
+  await expect(page.locator('.desk-sheet .rim')).toHaveCSS('opacity','0');
 });
