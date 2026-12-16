@@ -14,12 +14,11 @@ export function build(){
     .replace('      refreshMediaSurfaces();\n    }\n  }','      refreshMediaSurfaces();window.dispatchEvent(new Event("published"));\n    }\n  }')
     .replace(/  const mobile = [^\n]+\n  if \(!window.isTabletOS[^\n]+/,'  const mobile=false;')
     .replace('  } else init();','  } else {window.labDesktop={setWallpaper,playFocusIntro,openApp,closeWindow};init()}');
-  // Only run the old snapshot pipeline when comparing with the control.
-  app=app.replace('      const pixels=capture();',`      if(document.body.dataset.optic!=='control'){busy=false;begin();return}
+  // Prime the control in the background so the first switch already has a film.
+  app=app.replace('      const pixels=capture();',`      if(document.body.dataset.optic!=='control')begin();
       const pixels=capture();`)
     .replace('const wall=getComputedStyle(os)', 'let wall=getComputedStyle(os)')
     .replace('      const pixels=capture();', '      wall=getComputedStyle(os).getPropertyValue("--wall-base").trim();const pixels=capture();')
-    .replace('for(const node of [sheet,film,', "for(const node of [sheet,film,sheet.querySelector('.optic'),")
     .replace('    function catchIntro(){',`    sheet.replay=()=>{
       if(finished||!started||quiet())return;
       interruptWake?.();
@@ -53,7 +52,6 @@ export function build(){
     .replace('      dist=d;', '      dist=d;if(clip)clip.style.clipPath=cut(d);')
     .replace('      flight=tracks;',`      if(clip)tracks.push(clip.animate(back.map(({transform,offset})=>({clipPath:cut(new DOMMatrix(transform).m42),offset})),opts));
       flight=tracks;`)
-    .replace('      const from=dist;', '      const from=dist;')
     .replace('      for(const layer of surfaces)tracks.push',`      if(clip)tracks.push(clip.animate([{clipPath:cut(from)},{clipPath:cut(target)}],opts));
       for(const layer of surfaces)tracks.push`);
   html=html.replace('<body class="focus-pending">','<body class="focus-pending" data-optic="svg">');

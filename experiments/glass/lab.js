@@ -121,7 +121,7 @@
  }
  function wallpaperChanged(){
    sheet.style.setProperty('--desk-wall',getComputedStyle(os).getPropertyValue('--wall-base'));
-   if(!lock.hidden&&document.body.dataset.optic==='control')sheet.refreshControl?.();
+   if(!lock.hidden)sheet.refreshControl?.();
    update();
  }
  new MutationObserver(wallpaperChanged).observe(os,{attributes:true,attributeFilter:['data-wallpaper']});

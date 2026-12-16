@@ -38,6 +38,13 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     for(const mode of ['svg','control']){
       await page.locator('[data-mode='+mode+']').click();
       await page.waitForTimeout(650);
+      if(mode==='svg'){
+        const clip={x:955,y:115,width:230,height:425};
+        const initial=await page.screenshot({clip});
+        await page.keyboard.press('1');await page.waitForTimeout(350);
+        await page.keyboard.press('3');await page.waitForTimeout(450);
+        expect((await page.screenshot({clip})).equals(initial)).toBeTruthy();
+      }
       const preview=await page.screenshot({type:'jpeg',quality:65});
       const small=await page.evaluate(async bytes=>{
         const img=new Image();img.src='data:image/jpeg;base64,'+bytes;await img.decode();
