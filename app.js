@@ -1823,17 +1823,18 @@
       const publicClient = window.supabase.createClient(config.url, config.publishableKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
       });
-      const mediaResult = await publicClient
-        .from("media_items")
-        .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
-        .eq("is_published", true)
-        .order("created_at", { ascending: false });
+      const [mediaResult, placementResult] = await Promise.all([
+        publicClient
+          .from("media_items")
+          .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
+          .eq("is_published", true)
+          .order("created_at", { ascending: false }),
+        publicClient
+          .from("media_placements")
+          .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
+          .order("sort_order", { ascending: true })
+      ]);
       if (mediaResult.error) throw mediaResult.error;
-
-      const placementResult = await publicClient
-        .from("media_placements")
-        .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
-        .order("sort_order", { ascending: true });
       if (placementResult.error) throw placementResult.error;
 
       const placementsByMedia = new Map();
@@ -2117,8 +2118,31 @@
     os.before(clip);clip.append(optic);optic.append(os);document.body.append(satinReveal);
   }
 
+  // The revealed strip must keep the same crop as the real desktop even
+  // when the first frame arrives after the lock has been mounted.
+  const revealFrames=new Map();
+  function clearReveal(){
+    for(const [video,{callback}] of revealFrames){
+      if(callback!=null)video.cancelVideoFrameCallback(callback);
+    }
+    revealFrames.clear();
+    satinReveal.replaceChildren();
+  }
+
+  function paintRevealFrame({target:video}){
+    const frame=revealFrames.get(video);
+    if(!frame||video.readyState<2||!video.videoWidth||!video.videoHeight)return;
+    const {still}=frame;
+    const w=video.videoWidth,h=video.videoHeight;
+    const size=frame.square?Math.min(w,h):0;
+    const sw=size||w,sh=size||h;
+    const scale=frame.square?Math.min(1,384/sw):1;
+    still.width=Math.round(sw*scale);still.height=Math.round(sh*scale);
+    still.getContext('2d').drawImage(video,(w-sw)/2,(h-sh)/2,sw,sh,0,0,still.width,still.height);
+  }
+
   function refreshReveal(){
-    // Only the uncovered strip uses this inert copy. Never start another player.
+    clearReveal();
     const copy=os.cloneNode(true);
     copy.removeAttribute('id');
     copy.querySelector('#desktopTikTok')?.classList.add('copyTikTok');
@@ -2127,12 +2151,16 @@
     const videos=$$('video',os);
     $$('video',copy).forEach((node,i)=>{
       const video=videos[i],still=document.createElement('canvas');
-      still.width=video.videoWidth||1;still.height=video.videoHeight||1;
-      if(video.readyState>=2)still.getContext('2d').drawImage(video,0,0);
-      still.style.cssText='width:100%;height:100%;object-fit:cover';
+      const square=!!video.closest('.photo-paper');
+      if(!square)still.style.cssText='width:100%;height:100%;object-fit:cover';
       node.replaceWith(still);
+      const frame={still,square};
+      revealFrames.set(video,frame);
+      const paint=()=>paintRevealFrame({target:video});
+      paint();
+      frame.callback=video.requestVideoFrameCallback?.(paint);
     });
-    satinReveal.replaceChildren(copy);
+    satinReveal.append(copy);
   }
 
   function playFocusIntro(force=false){
@@ -2171,7 +2199,7 @@
     document.body.classList.add('satin-active');
     const photos=new MutationObserver(refreshReveal);
     photos.observe(desktopPhotosRoot,{childList:true});
-    desktopPhotosRoot.addEventListener('loadeddata',refreshReveal,true);
+    for(const event of ['loadeddata','seeked','canplay'])os.addEventListener(event,paintRevealFrame,true);
     window.addEventListener('resize',calibrate);
     let interruptWake;
     if(!force&&!quiet()&&sheet.animate){
@@ -2186,10 +2214,10 @@
       playSound('enter');
     },()=>{
       photos.disconnect();
-      desktopPhotosRoot.removeEventListener('loadeddata',refreshReveal,true);
+      for(const event of ['loadeddata','seeked','canplay'])os.removeEventListener(event,paintRevealFrame,true);
       window.removeEventListener('resize',calibrate);
       document.body.classList.remove('satin-active');
-      satinReveal.replaceChildren();
+      clearReveal();
       focusIntro.hidden=true;os.inert=false;
       focusIntro.onclick=focusIntro.onpointerdown=focusIntro.onpointermove=focusIntro.onpointerup=null;
       focusIntro.onpointercancel=focusIntro.onlostpointercapture=focusIntro.waitForRest=null;

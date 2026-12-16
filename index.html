@@ -465,6 +465,10 @@
     body.satin-active #satinClip #os{filter:url(#satin-field)}
     body.satin-active #os>.menu-bar{visibility:hidden}
     body.satin-active .desk-sheet{background:transparent}
+    #satinReveal .photo-paper>canvas{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:cover;background:#171719}
+    #satinReveal .photo-paper.monochrome>canvas{filter:grayscale(1) contrast(1.08)}
+    body:has(#os[data-wallpaper="grid"]) .desk-date{color:#252527;text-shadow:none}
+    body:has(#os[data-wallpaper="grid"]) .desk-digits .frostWindow{background:rgba(34,32,29,.31)}
     #satinReveal{z-index:0;pointer-events:none}
     #satinReveal .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
   </style>
@@ -744,6 +748,6 @@
   <script src="terminal-engine.js?v=satin261215"></script>
   <script src="phone.js?v=satinReturn1"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=satinReturn1"></script>
+  <script src="app.js?v=satinReveal2"></script>
 </body>
 </html>
