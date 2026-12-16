@@ -290,13 +290,24 @@
       const preview = isVideo
         ? (
             photo.poster
-              ? `<img src="${escapeHtml(photo.poster)}" alt="${escapeHtml(photo.alt || "Rizvisions video")}" draggable="false">`
+              ? `<img crossorigin="anonymous" src="${escapeHtml(photo.poster)}" alt="${escapeHtml(photo.alt || "Rizvisions video")}" draggable="false">`
               : photo.src
-                ? `<video src="${escapeHtml(photo.src)}" muted playsinline preload="metadata" aria-label="${escapeHtml(photo.alt || "Rizvisions video")}" draggable="false"></video>`
+                ? `<video crossorigin="anonymous" src="${escapeHtml(photo.src)}" muted playsinline preload="metadata" aria-label="${escapeHtml(photo.alt || "Rizvisions video")}" draggable="false"></video>`
                 : `<span class="desktop-video-placeholder" aria-hidden="true">▶</span>`
           ) + `<span class="desktop-video-badge">▶</span>`
-        : `<img src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.alt || "Rizvisions photo")}" draggable="false">`;
+        : `<img crossorigin="anonymous" src="${escapeHtml(photo.src)}" alt="${escapeHtml(photo.alt || "Rizvisions photo")}" draggable="false">`;
       file.innerHTML = `<span class="photo-paper ${photo.monochrome ? "monochrome" : ""}">${preview}</span><span class="photo-label">${escapeHtml(photo.displayName || photo.filename || photo.src.split("/").pop())}</span>`;
+      const previewMedia=file.querySelector('img,video');
+      // An origin that disallows canvas sampling can still display on the desktop.
+      previewMedia?.addEventListener('error',()=>{
+        previewMedia.removeAttribute('crossorigin');
+        previewMedia.src=previewMedia.src;
+      },{once:true});
+      if(previewMedia?.tagName==='VIDEO'){
+        previewMedia.addEventListener('loadedmetadata',()=>{
+          if(previewMedia.readyState<2)previewMedia.currentTime=.001;
+        },{once:true});
+      }
       file.addEventListener("pointerdown", (event) => beginDesktopObjectDrag(event, file));
       file.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -2097,47 +2108,133 @@
       node.style.borderRadius='';
       node.style.opacity='';
     }
-    // Build the desktop color field once, then move only the mask during gestures.
-    let pending,finished=false;
-    const copies=new Map();
+    // Process the same Satin field off the UI thread. Keep at most one
+    // render in progress and coalesce arriving artwork into the next pass.
+    let pending,finished=false,busy=false,dirty=false,worker,interruptWake;
+    let started=false,queued=false;
+    sheet.classList.add('preroll');
+    function begin(){
+      if(queued||finished||started||document.hidden||document.prerendering)return;
+      queued=true;
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        queued=false;
+        if(started||finished||document.hidden)return;
+        started=true;
+        sheet.classList.remove('preroll');
+        if(!quiet()&&sheet.animate){
+          interruptWake=window.playLockWake(sheet,face);
+          sheet.connectWake(focusIntro,false);
+        }
+      }));
+    }
+    function catchIntro(){
+      started=true;
+      sheet.classList.remove('preroll');
+      interruptWake?.();
+    }
+    focusIntro.addEventListener('pointerdown',catchIntro,{capture:true,once:true});
+    document.addEventListener('visibilitychange',begin);
+    document.addEventListener('prerenderingchange',begin);
+    const deadline=setTimeout(begin,500);
     function schedule(){
+      if(finished)return;
+      if(busy){dirty=true;return}
       clearTimeout(pending);
-      if(!finished)pending=setTimeout(async()=>{if(!finished){await focusIntro.waitForRest();draw()}},90);
+      pending=setTimeout(draw,65);
+    }
+    function capture(){
+      const scale=Math.min(1,Math.sqrt(900000/(innerWidth*innerHeight)));
+      const scene=document.createElement('canvas');
+      const w=scene.width=Math.max(1,Math.round(innerWidth*scale)),h=scene.height=Math.max(1,Math.round(innerHeight*scale));
+      const ctx=scene.getContext('2d',{willReadFrequently:true});
+      ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
+      ctx.scale(w/innerWidth,h/innerHeight);
+      function cover(source,x,y,width,height){
+        const sw=source.naturalWidth||source.videoWidth,sh=source.naturalHeight||source.videoHeight;
+        if(!sw||!sh||source.readyState<2||!width||!height)return;
+        if(!source.crossOrigin && !source.src.startsWith('data:') && new URL(source.src).origin!==location.origin)return;
+        const unit=Math.min(sw/width,sh/height),cw=unit*width,ch=unit*height;
+        ctx.drawImage(source,(sw-cw)/2,(sh-ch)/2,cw,ch,x,y,width,height);
+      }
+      for(const img of $$('.desktop-item img,.dock-item img',os)){
+        const r=img.getBoundingClientRect();
+        cover(img,r.left,r.top,r.width,r.height);
+      }
+      // DOM bounding boxes include rotation. Use the center only, then draw
+      // the unrotated paper and its cropped contents in local coordinates.
+      const cards=$$('.photo-file',desktopPhotosRoot).sort((a,b)=>+a.style.zIndex- +b.style.zIndex);
+      for(const card of cards){
+        const paper=$('.photo-paper',card),media=$('img,video',paper);
+        const r=paper.getBoundingClientRect(),w=paper.offsetWidth,h=paper.offsetHeight;
+        const matrix=new DOMMatrix(getComputedStyle(card).transform);
+        ctx.save();
+        ctx.translate(r.left+r.width/2,r.top+r.height/2);
+        ctx.transform(matrix.a,matrix.b,matrix.c,matrix.d,0,0);
+        ctx.translate(-w/2,-h/2);
+        ctx.fillStyle=getComputedStyle(paper).backgroundColor;
+        ctx.fillRect(0,0,w,h);
+        if(media){
+          const box=[media.offsetLeft,media.offsetTop,media.offsetWidth,media.offsetHeight];
+          ctx.fillStyle='#171719';ctx.fillRect(...box);
+          if(paper.classList.contains('monochrome'))ctx.filter='grayscale(1) contrast(1.08)';
+          cover(media,...box);
+        }
+        ctx.restore();
+      }
+      return ctx.getImageData(0,0,w,h);
+    }
+    async function present(result){
+      if(!finished)await focusIntro.waitForRest();
+      if(!finished){
+        film.width=result.width;film.height=result.height;
+        film.getContext('2d').putImageData(result,0,0);
+        film.dataset.cssWidth=innerWidth;film.dataset.cssHeight=innerHeight;
+        frostWidgets(sheet,film);
+        begin();
+      }
+      busy=false;
+      if(dirty){dirty=false;schedule()}
+    }
+    function fallback(pixels){
+      renderSatin({getImageData:()=>pixels},film,pixels.width,pixels.height);
+      present(film.getContext('2d').getImageData(0,0,film.width,film.height));
+    }
+    if(window.Worker&&window.OffscreenCanvas){
+      const code=window.renderSatin.toString()+`
+        self.onmessage=({data})=>{
+          const {width:w,height:h}=data,canvas=new OffscreenCanvas(w,h);
+          renderSatin({getImageData:()=>data},canvas,w,h);
+          const result=canvas.getContext('2d').getImageData(0,0,w,h);
+          self.postMessage(result,[result.data.buffer]);
+        };`;
+      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+      try{
+        worker=new Worker(url);
+        worker.onmessage=e=>present(e.data);
+        worker.onerror=()=>{worker?.terminate();worker=null;busy=false;schedule()};
+      }catch{}finally{URL.revokeObjectURL(url)}
     }
     function draw(){
       if(finished)return;
-      const scale=Math.min(1,Math.sqrt(1050000/(innerWidth*innerHeight)));
-      const scene=document.createElement('canvas');
-      const w=scene.width=Math.round(innerWidth*scale),h=scene.height=Math.round(innerHeight*scale);
-      const ctx=scene.getContext('2d');
-      ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
-      ctx.scale(scale,scale);
-      for(const img of $$('.photo-paper img,.desktop-item img,.dock-item img',os)){
-        const r=img.getBoundingClientRect();
-        if(!r.width||!r.height||!img.src)continue;
-        let source=img;
-        if(!img.src.startsWith('data:')&&new URL(img.src).origin!==location.origin){
-          if(!copies.has(img.src)){
-            const safe=new Image();safe.crossOrigin='anonymous';safe.onload=schedule;
-            copies.set(img.src,safe);safe.src=img.src;
-          }
-          source=copies.get(img.src);
-        }
-        if(!source.naturalWidth)continue;
-        const size=Math.min(source.naturalWidth,source.naturalHeight);
-        ctx.drawImage(source,(source.naturalWidth-size)/2,(source.naturalHeight-size)/2,size,size,r.left,r.top,r.width,r.height);
-      }
-      film.dataset.cssWidth=innerWidth;film.dataset.cssHeight=innerHeight;
-      renderSatin(ctx,film,w,h);
-      frostWidgets(sheet,film);
+      if(busy){dirty=true;return}
+      busy=true;
+      const pixels=capture();
+      if(worker)worker.postMessage(pixels,[pixels.data.buffer]);
+      else fallback(pixels);
     }
     const observer=new MutationObserver(schedule);
     observer.observe(desktopPhotosRoot,{childList:true});
     os.addEventListener('load',schedule,true);
     window.addEventListener('resize',schedule);
-    let interruptWake;
+    desktopPhotosRoot.addEventListener('loadeddata',schedule,true);
     window.bindRise(focusIntro,sheet,matchMedia('(prefers-reduced-motion: reduce)'),()=>{
-      interruptWake?.();
+      catchIntro();
+      clearTimeout(deadline);
+      worker?.terminate();
+      document.removeEventListener('visibilitychange',begin);
+      document.removeEventListener('prerenderingchange',begin);
+      focusIntro.removeEventListener('pointerdown',catchIntro,true);
+      desktopPhotosRoot.removeEventListener('loadeddata',schedule,true);
       finished=true;observer.disconnect();
       os.removeEventListener('load',schedule,true);
       window.removeEventListener('resize',schedule);
@@ -2150,11 +2247,7 @@
       focusIntro.onclick=focusIntro.onpointerdown=focusIntro.onpointermove=focusIntro.onpointerup=null;
       focusIntro.onpointercancel=focusIntro.onlostpointercapture=focusIntro.waitForRest=null;
     },true);
-    draw();
-    if(!quiet() && sheet.animate){
-      interruptWake=window.playLockWake(sheet,face);
-      sheet.connectWake(focusIntro,false);
-    }
+    requestAnimationFrame(draw);
     // Read final icon positions after the desktop entrance settles.
     Promise.allSettled(os.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished)).then(schedule);
   }
