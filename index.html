@@ -101,20 +101,23 @@
   <script>
 (function(){
 
-  // Centerlines, with independent horizontal and vertical metrics. A one
-  // occupies less room, and the colon dots stay circular at every height.
-  const paths=[
-    'M0 27 Q0 0 25 0 T50 27 V273 Q50 300 25 300 T0 273 Z',
-    'M0 24 L25 1 V300',
-    'M0 76 V27 Q0 0 25 0 T50 27 V98 C50 148 0 150 0 206 V299 H52',
-    'M0 82 V27 Q0 0 25 0 T50 27 V121 Q50 148 25 148 H13 M25 148 Q50 148 50 175 V273 Q50 300 25 300 T0 273 V222',
-    'M43 300 V0 H38 L-2 198 H57',
-    'M51 1 H3 L0 161 V146 Q0 119 25 119 T50 146 V273 Q50 300 25 300 T0 273 V222',
-    'M50 76 V27 Q50 0 25 0 T0 27 V273 Q0 300 25 300 T50 273 V169 Q50 142 25 142 T0 169',
-    'M-2 1 H51 V8 L12 300',
-    'M25 142 Q0 142 0 115 V27 Q0 0 25 0 T50 27 V115 Q50 142 25 142 Q50 142 50 169 V273 Q50 300 25 300 T0 273 V169 Q0 142 25 142',
-    'M0 224 V273 Q0 300 25 300 T50 273 V27 Q50 0 25 0 T0 27 V132 Q0 159 25 159 T50 132'
-  ].map(d=>new Path2D(d));
+  // Outlines in an 830-unit em. The shoulders are circular, while the
+  // stems extend independently. Leave a little overshoot on round figures.
+  const faces=[
+    'M0 94C0 33 35 0 91 0S182 33 182 94V736C182 797 147 830 91 830S0 797 0 736Z M40 94V736C40 773 59 794 91 794S142 773 142 736V94C142 57 123 36 91 36S40 57 40 94Z',
+    'M1 68L68 8Q70 6 74 6H96Q101 6 101 11V819Q101 824 96 824H66Q61 824 61 819V65L22 100Q18 103 15 99L1 76Q-2 72 1 68Z',
+    'M0 94C0 33 35 0 90 0S180 33 180 94V280C180 412 40 453 40 594V788H175Q180 788 180 793V819Q180 824 175 824H6Q0 824 0 818V594C0 447 140 399 140 280V94C140 57 122 36 90 36S40 57 40 94V234Q40 239 35 239H5Q0 239 0 234Z',
+    'M2 94C2 33 36 0 89 0S176 33 176 94V322Q176 379 136 402Q179 423 179 487V736C179 797 144 830 89 830S0 797 0 736V597Q0 592 5 592H34Q39 592 39 597V736C39 773 57 794 89 794S139 773 139 736V487Q139 421 89 421H61Q56 421 56 416V390Q56 385 61 385H89Q136 385 136 322V94C136 57 119 36 89 36S42 57 42 94V232Q42 237 37 237H7Q2 237 2 232Z',
+    'M113 11Q114 6 119 6H155Q160 6 160 11V547H184Q189 547 189 552V578Q189 583 184 583H160V819Q160 824 155 824H126Q121 824 121 819V583H5Q0 583 0 578V549Z M121 547V158L37 547Z',
+    'M9 11Q9 6 14 6H168Q173 6 173 11V37Q173 42 168 42H48L42 326Q62 304 96 304C147 304 181 338 181 396V736C181 797 146 830 90 830S0 797 0 736V597Q0 592 5 592H35Q40 592 40 597V736C40 773 58 794 90 794S141 773 141 736V396C141 360 123 340 91 340S41 360 41 397V456Q41 461 36 461H6Q1 461 1 456Z',
+    null,
+    'M0 11Q0 6 5 6H164Q169 6 169 11V42L60 819Q59 824 54 824H24Q18 824 19 818L130 42H5Q0 42 0 37Z',
+    'M4 94C4 33 38 0 91 0S178 33 178 94V318Q178 375 138 396Q182 419 182 480V736C182 797 147 830 91 830S0 797 0 736V480Q0 419 44 396Q4 375 4 318Z M44 94V318Q44 378 91 378T138 318V94C138 57 121 36 91 36S44 57 44 94Z M40 480V736C40 773 59 794 91 794S142 773 142 736V480Q142 414 91 414T40 480Z',
+    'M0 94C0 33 35 0 91 0S182 33 182 94V736C182 797 147 830 91 830S3 797 3 736V599Q3 594 8 594H37Q42 594 42 599V736C42 773 59 794 91 794S142 773 142 736V494Q121 518 86 518C34 518 0 484 0 426Z M40 94V426C40 462 59 482 91 482S142 462 142 426V94C142 57 123 36 91 36S40 57 40 94Z'
+  ].map(d=>d&&new Path2D(d));
+  faces[6]=new Path2D();
+  faces[6].addPath(faces[9],new DOMMatrix([-1,0,0,-1,182,830]));
+  const advances=[182,101,180,179,189,181,182,169,182,182];
   window.paintDial=function(time,digits,film){
     let canvas=time.querySelector(':scope > canvas');
     if(!canvas){canvas=document.createElement('canvas');time.append(canvas)}
@@ -124,31 +127,26 @@
     const w=canvas.width=Math.round(time.clientWidth*ratio),h=canvas.height=Math.round(time.clientHeight*ratio);
     if(!w||!h)return;
     const ctx=canvas.getContext('2d'),pad=5*ratio;
-    const thickness=Math.min(.053*w*(digits.length===5?.85:1),h*.067);
-    const colon=thickness*1.33,gap=thickness*1.12;
-    const widths=[...digits].map(c=>c===':'?0:c==='1'?.53:1);
-    const available=w-2*pad-gap*(digits.length-1)-colon-(digits.length-1)*thickness;
-    const units=widths.reduce((a,b)=>a+b);
-    const space=Math.min(available/units,w*(digits.length===5?.23:.213));
-    const mask=new Path2D(),dots=new Path2D();
-    let x=pad+(available-space*units)/2;
-    [...digits].forEach((c,i)=>{
-      if(c===':'){
-        for(const y of [.295,.705]){
-          dots.moveTo(x+colon,h*y);dots.arc(x+colon/2,h*y,colon/2,0,2*Math.PI);
-        }
-        x+=colon+gap;
-      }else{
-        const m=new DOMMatrix([space/50,0,0,(h-2*pad-thickness)/300,x+thickness/2,pad+thickness/2]);
-        if('147'.includes(c))m.d=(h-2*pad-thickness*.5-1*ratio)/300;
-        mask.addPath(paths[+c],m);
-        x+=space*widths[i]+thickness+gap;
-      }
-    });
+    const glyphs=[...digits];
+    const widths=glyphs.map(c=>c===':'?51:advances[+c]);
+    const gaps=glyphs.map((c,i)=>!i?0:c===':'?(glyphs[i-1]==='7'?7:26):glyphs[i-1]===':'?33:39);
+    const span=widths.reduce((sum,v,i)=>sum+v+gaps[i],0);
+    const sy=(h-2*pad)/830,sx=Math.min(sy*1.05,(w-2*pad)/span);
     const stencil=document.createElement('canvas');stencil.width=w;stencil.height=h;
     const s=stencil.getContext('2d');
-    s.lineWidth=thickness;s.lineJoin='round';s.stroke(mask);s.fill(dots);
-    ctx.shadowColor='rgba(5,13,30,.32)';ctx.shadowBlur=ratio*4;ctx.shadowOffsetY=ratio*2;
+    let x=(w-span*sx)/2;
+    glyphs.forEach((c,i)=>{
+      x+=gaps[i]*sx;
+      if(c===':'){
+        for(const y of [240,590]){
+          s.beginPath();s.arc(x+25.5*sx,pad+y*sy,25.5*Math.min(sx,sy),0,2*Math.PI);s.fill();
+        }
+      }else{
+        s.setTransform(sx,0,0,sy,x,pad);s.fill(faces[+c],'evenodd');s.resetTransform();
+      }
+      x+=widths[i]*sx;
+    });
+    ctx.shadowColor='rgba(25,21,16,.24)';ctx.shadowBlur=ratio*2.4;ctx.shadowOffsetY=ratio*1.25;
     ctx.drawImage(stencil,0,0);ctx.shadowColor='transparent';
     const glass=document.createElement('canvas');glass.width=w;glass.height=h;
     const g=glass.getContext('2d');
@@ -163,14 +161,13 @@
       aperture.style.webkitMaskImage=maskURL;
       aperture.style.maskImage=maskURL;
     }else{
-      g.fillStyle='#526483';g.fillRect(0,0,w,h);
+      g.fillStyle='#787671';g.fillRect(0,0,w,h);
     }
     const tint=g.createLinearGradient(0,0,0,h);
-    const light=.37;
-    tint.addColorStop(0,'rgba(251,253,255,'+(light+.12)+')');
-    tint.addColorStop(.36,'rgba(243,249,255,'+light+')');
-    tint.addColorStop(.68,'#69778e60');
-    tint.addColorStop(1,'#64769159');
+    // Let the live scene provide the color rather than simulating metal.
+    tint.addColorStop(0,'#fffef945');
+    tint.addColorStop(.45,'#fffef838');
+    tint.addColorStop(1,'#fffdfa46');
     g.fillStyle=tint;g.fillRect(0,0,w,h);
     // Inner edge light is cut from the silhouette, including counters and dots.
     function bevel(dx,dy,color,blur){
@@ -181,8 +178,8 @@
       edge.globalCompositeOperation='destination-out';edge.drawImage(stencil,dx*ratio,dy*ratio);
       g.shadowColor=color;g.shadowBlur=blur*ratio;g.drawImage(b,0,0);g.shadowColor='transparent';
     }
-    bevel(-.55,-.85,'rgba(18,27,47,.45)',2);
-    bevel(.55,.95,'rgba(255,255,255,.88)',1.8);
+    bevel(-.35,-.65,'rgba(31,24,16,.36)',1.2);
+    bevel(.35,.65,'rgba(255,255,251,.94)',.8);
     g.globalCompositeOperation='destination-in';g.drawImage(stencil,0,0);
     ctx.drawImage(glass,0,0);
   };
@@ -446,7 +443,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=satin261215" />
+  <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=crystal01" />
   <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=drop01">
 
   <button type="button" class="focus-intro" id="focusIntro">
