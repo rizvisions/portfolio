@@ -809,3 +809,63 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await unlock(page);
   await expect(page.locator('.pocketReveal')).toHaveCount(0);
 });
+
+test('Rise glass softens the entire dock on load and relock until the rim passes it',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  const dock=page.locator('#launcher .p-dock');
+  const backdrop=()=>dock.evaluate(el=>{
+    const css=getComputedStyle(el);
+    return css.backdropFilter||css.webkitBackdropFilter;
+  });
+  for(const pass of ['load','relock']){
+    if(pass==='relock'){
+      await page.evaluate(()=>{
+        const animate=Element.prototype.animate;
+        Element.prototype.animate=function(frames,opts){
+          const a=animate.call(this,frames,opts);
+          if(this.id==='lock'&&frames[0].transform&&opts.duration===460){
+            requestAnimationFrame(()=>{window.firstRim=this.getBoundingClientRect().bottom});
+          }
+          return a;
+        };
+      });
+      await page.locator('#launcher [data-go=settings]').click();
+      await page.locator('[data-relock]').click();
+    }
+    const lock=page.locator('#lock.livePocket');
+    await expect(lock).toBeVisible({timeout:10000});
+    await lock.evaluate(el=>el.parentElement.waitForRest());
+    await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
+    if(pass==='relock')expect(Math.abs(await page.evaluate(()=>window.firstRim))).toBeLessThan(1);
+    expect(await backdrop()).toBe('none');
+    // Hold the sheet still. Compare the same screen pixels above and below
+    // the moving edge, excluding the handle and the dock's own border.
+    await page.mouse.move(195,740);await page.mouse.down();
+    await page.mouse.move(195,810);
+    const box=await dock.boundingBox();
+    const detail=async()=>{
+      const shot=await page.screenshot({clip:{x:Math.ceil(box.x+10),y:Math.ceil(box.y+14),
+        width:Math.floor(box.width-20),height:Math.floor(box.height-28)},scale:'css'});
+      return page.evaluate(async data=>{
+        const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+        const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+        const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+        const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+        let sum=0;
+        for(let i=4*c.width;i<pixels.length;i++)sum+=Math.abs(pixels[i]-pixels[i-4*c.width]);
+        return sum/(pixels.length-4*c.width);
+      },shot.toString('base64'));
+    };
+    const covered=await detail();
+    await page.mouse.move(195,540,{steps:5});
+    expect((await lock.boundingBox()).y+844).toBeLessThan(box.y);
+    const sharp=await detail();
+    expect(sharp).toBeGreaterThan(1);
+    expect(covered).toBeLessThan(sharp*.6);
+    await page.mouse.move(195,240);await page.mouse.up();
+    await expect(lock).toHaveCount(0);
+    expect(await backdrop()).toContain('blur');
+  }
+});
