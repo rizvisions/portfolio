@@ -140,7 +140,7 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     await expect(lock).toBeHidden();
     await page.keyboard.press('5');
     await expect(lock).toBeVisible();
-    await expect(page.locator('.optic')).toHaveCSS('transform','none');
+    expect(await page.locator('.optic').evaluate(e=>new DOMMatrix(getComputedStyle(e).transform).isIdentity)).toBe(true);
     await page.locator('[data-op=peek]').click();
     await expect(lock).toBeHidden();
     await page.locator('[data-mode=svg]').click();
