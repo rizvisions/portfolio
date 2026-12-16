@@ -2076,6 +2076,65 @@
     return "Good night.";
   }
 
+  let satinSize,clip,optic,satinReveal;
+ // Reproduce the sampling grid used by capture() and renderSatin(). The
+ // original works in a 900k-pixel canvas, then scales the film to the window.
+ // Only the lighting and displacement maps are static. The scene stays live.
+ function calibrate(){
+   const size=innerWidth+'x'+innerHeight;
+   if(size===satinSize)return;
+   satinSize=size;
+   const factor=Math.min(1,Math.sqrt(900000/(innerWidth*innerHeight)));
+   const w=Math.max(1,Math.round(innerWidth*factor)),h=128;
+   const scale=innerWidth/w,ribs=Math.max(1,Math.round(w/13));
+   // Three box passes have variance sum(radius*(radius+1)/3).
+   $('#spread').setAttribute('stdDeviation',[Math.sqrt(10)*scale,Math.sqrt(884/3)*scale].join(' '));
+   $('#bend').setAttribute('scale',6*scale);
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+   const ctx=canvas.getContext('2d'),field=ctx.createImageData(w,h),shine=ctx.createImageData(w,h);
+   for(let x=0;x<w;x++){
+     const a=2*Math.PI*(x+.5)*ribs/w;
+     const dx=-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy=.65*Math.cos(a);
+     const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
+     for(let y=0;y<h;y++){
+       const v=(y+.5)/h,k=Math.min(1,v*14,(1-v)*13)*(1-.38*v),i=4*(y*w+x);
+       field.data[i]=127.5+42.5*dx*k;field.data[i+1]=127.5+42.5*dy*k;field.data[i+3]=255;
+       shine.data[i]=shine.data[i+1]=shine.data[i+2]=light>dark?255:0;
+       shine.data[i+3]=Math.abs(58*light-30*dark)*k;
+     }
+   }
+   for(const [id,map] of [['#grooves',field],['#shine',shine]]){
+     ctx.putImageData(map,0,0);$(id).setAttribute('href',canvas.toDataURL());
+   }
+ }
+
+  // Wrap once before any windows open. Reparenting an active iframe would
+  // restart playback. The real desktop always supplies the filtered pixels.
+  function setupSatin(){
+    clip=document.createElement('div');clip.id='satinClip';
+    optic=document.createElement('div');optic.id='satinOptic';
+    satinReveal=document.createElement('div');satinReveal.id='satinReveal';satinReveal.inert=true;
+    os.before(clip);clip.append(optic);optic.append(os);document.body.append(satinReveal);
+  }
+
+  function refreshReveal(){
+    // Only the uncovered strip uses this inert copy. Never start another player.
+    const copy=os.cloneNode(true);
+    copy.removeAttribute('id');
+    copy.querySelector('#desktopTikTok')?.classList.add('copyTikTok');
+    copy.querySelectorAll('script,iframe,audio,source').forEach(node=>node.remove());
+    copy.querySelectorAll('[id]').forEach(node=>node.removeAttribute('id'));
+    const videos=$$('video',os);
+    $$('video',copy).forEach((node,i)=>{
+      const video=videos[i],still=document.createElement('canvas');
+      still.width=video.videoWidth||1;still.height=video.videoHeight||1;
+      if(video.readyState>=2)still.getContext('2d').drawImage(video,0,0);
+      still.style.cssText='width:100%;height:100%;object-fit:cover';
+      node.replaceWith(still);
+    });
+    satinReveal.replaceChildren(copy);
+  }
+
   function playFocusIntro(force=false){
     document.body.classList.remove('focus-pending');
     document.body.classList.add('desktop-ready');
@@ -2083,6 +2142,8 @@
       focusIntro.hidden=true;
       return;
     }
+    if(os.inert)return;
+    closeMenus();
     os.inert=true;
     focusIntro.hidden=false;
     focusIntro.classList.remove('leaving');
@@ -2100,159 +2161,43 @@
     window.addEventListener('resize',tick);
     document.addEventListener('visibilitychange',tick);
     focusIntro.focus({preventScroll:true});
-    const sheet=$('.desk-sheet',focusIntro),film=$('.glassFilm',sheet);
-    const wall=getComputedStyle(os).getPropertyValue('--wall-base').trim()||'#f6f6f5';
-    sheet.style.setProperty('--desk-wall',wall);
-    for(const node of [sheet,film,$('.frostSource',sheet),$('.rim',sheet)]) {
-      node.style.transform='';
-      node.style.borderRadius='';
-      node.style.opacity='';
+    const sheet=$('.desk-sheet',focusIntro),rim=$('.rim',sheet);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    sheet.classList.remove('preroll');
+    sheet.style.transform=sheet.style.borderRadius=rim.style.opacity='';
+    clip.style.setProperty('--locked-wall',getComputedStyle(os).getPropertyValue('--wall-base'));
+    calibrate();
+    refreshReveal();
+    document.body.classList.add('satin-active');
+    const photos=new MutationObserver(refreshReveal);
+    photos.observe(desktopPhotosRoot,{childList:true});
+    desktopPhotosRoot.addEventListener('loadeddata',refreshReveal,true);
+    window.addEventListener('resize',calibrate);
+    let interruptWake;
+    if(!force&&!quiet()&&sheet.animate){
+      interruptWake=window.playLockWake(sheet,face);
+      sheet.connectWake(focusIntro,false);
     }
-    // Process the same Satin field off the UI thread. Keep at most one
-    // render in progress and coalesce arriving artwork into the next pass.
-    let pending,finished=false,busy=false,dirty=false,worker,interruptWake;
-    let started=false,queued=false;
-    sheet.classList.add('preroll');
-    function begin(){
-      if(queued||finished||started||document.hidden||document.prerendering)return;
-      queued=true;
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        queued=false;
-        if(started||finished||document.hidden)return;
-        started=true;
-        sheet.classList.remove('preroll');
-        if(!quiet()&&sheet.animate){
-          interruptWake=window.playLockWake(sheet,face);
-          sheet.connectWake(focusIntro,false);
-        }
-      }));
-    }
-    function catchIntro(){
-      started=true;
-      sheet.classList.remove('preroll');
+    window.bindRise(focusIntro,sheet,reduced,()=>{
       interruptWake?.();
-    }
-    focusIntro.addEventListener('pointerdown',catchIntro,{capture:true,once:true});
-    document.addEventListener('visibilitychange',begin);
-    document.addEventListener('prerenderingchange',begin);
-    const deadline=setTimeout(begin,500);
-    function schedule(){
-      if(finished)return;
-      if(busy){dirty=true;return}
-      clearTimeout(pending);
-      pending=setTimeout(draw,65);
-    }
-    function capture(){
-      const scale=Math.min(1,Math.sqrt(900000/(innerWidth*innerHeight)));
-      const scene=document.createElement('canvas');
-      const w=scene.width=Math.max(1,Math.round(innerWidth*scale)),h=scene.height=Math.max(1,Math.round(innerHeight*scale));
-      const ctx=scene.getContext('2d',{willReadFrequently:true});
-      ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
-      ctx.scale(w/innerWidth,h/innerHeight);
-      function cover(source,x,y,width,height){
-        const sw=source.naturalWidth||source.videoWidth,sh=source.naturalHeight||source.videoHeight;
-        if(!sw||!sh||source.readyState<2||!width||!height)return;
-        if(!source.crossOrigin && !source.src.startsWith('data:') && new URL(source.src).origin!==location.origin)return;
-        const unit=Math.min(sw/width,sh/height),cw=unit*width,ch=unit*height;
-        ctx.drawImage(source,(sw-cw)/2,(sh-ch)/2,cw,ch,x,y,width,height);
-      }
-      for(const img of $$('.desktop-item img,.dock-item img',os)){
-        const r=img.getBoundingClientRect();
-        cover(img,r.left,r.top,r.width,r.height);
-      }
-      // DOM bounding boxes include rotation. Use the center only, then draw
-      // the unrotated paper and its cropped contents in local coordinates.
-      const cards=$$('.photo-file',desktopPhotosRoot).sort((a,b)=>+a.style.zIndex- +b.style.zIndex);
-      for(const card of cards){
-        const paper=$('.photo-paper',card),media=$('img,video',paper);
-        const r=paper.getBoundingClientRect(),w=paper.offsetWidth,h=paper.offsetHeight;
-        const matrix=new DOMMatrix(getComputedStyle(card).transform);
-        ctx.save();
-        ctx.translate(r.left+r.width/2,r.top+r.height/2);
-        ctx.transform(matrix.a,matrix.b,matrix.c,matrix.d,0,0);
-        ctx.translate(-w/2,-h/2);
-        ctx.fillStyle=getComputedStyle(paper).backgroundColor;
-        ctx.fillRect(0,0,w,h);
-        if(media){
-          const box=[media.offsetLeft,media.offsetTop,media.offsetWidth,media.offsetHeight];
-          ctx.fillStyle='#171719';ctx.fillRect(...box);
-          if(paper.classList.contains('monochrome'))ctx.filter='grayscale(1) contrast(1.08)';
-          cover(media,...box);
-        }
-        ctx.restore();
-      }
-      return ctx.getImageData(0,0,w,h);
-    }
-    async function present(result){
-      if(!finished)await focusIntro.waitForRest();
-      if(!finished){
-        film.width=result.width;film.height=result.height;
-        film.getContext('2d').putImageData(result,0,0);
-        film.dataset.cssWidth=innerWidth;film.dataset.cssHeight=innerHeight;
-        frostWidgets(sheet,film);
-        begin();
-      }
-      busy=false;
-      if(dirty){dirty=false;schedule()}
-    }
-    function fallback(pixels){
-      renderSatin({getImageData:()=>pixels},film,pixels.width,pixels.height);
-      present(film.getContext('2d').getImageData(0,0,film.width,film.height));
-    }
-    if(window.Worker&&window.OffscreenCanvas){
-      const code=window.renderSatin.toString()+`
-        self.onmessage=({data})=>{
-          const {width:w,height:h}=data,canvas=new OffscreenCanvas(w,h);
-          renderSatin({getImageData:()=>data},canvas,w,h);
-          const result=canvas.getContext('2d').getImageData(0,0,w,h);
-          self.postMessage(result,[result.data.buffer]);
-        };`;
-      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
-      try{
-        worker=new Worker(url);
-        worker.onmessage=e=>present(e.data);
-        worker.onerror=()=>{worker?.terminate();worker=null;busy=false;schedule()};
-      }catch{}finally{URL.revokeObjectURL(url)}
-    }
-    function draw(){
-      if(finished)return;
-      if(busy){dirty=true;return}
-      busy=true;
-      const pixels=capture();
-      if(worker)worker.postMessage(pixels,[pixels.data.buffer]);
-      else fallback(pixels);
-    }
-    const observer=new MutationObserver(schedule);
-    observer.observe(desktopPhotosRoot,{childList:true});
-    os.addEventListener('load',schedule,true);
-    window.addEventListener('resize',schedule);
-    desktopPhotosRoot.addEventListener('loadeddata',schedule,true);
-    window.bindRise(focusIntro,sheet,matchMedia('(prefers-reduced-motion: reduce)'),()=>{
-      catchIntro();
-      clearTimeout(deadline);
-      worker?.terminate();
-      document.removeEventListener('visibilitychange',begin);
-      document.removeEventListener('prerenderingchange',begin);
-      focusIntro.removeEventListener('pointerdown',catchIntro,true);
-      desktopPhotosRoot.removeEventListener('loadeddata',schedule,true);
-      finished=true;observer.disconnect();
-      os.removeEventListener('load',schedule,true);
-      window.removeEventListener('resize',schedule);
+      clearTimeout(timer);
       window.removeEventListener('resize',tick);
       document.removeEventListener('visibilitychange',tick);
-      clearTimeout(timer);clearTimeout(pending);
       playSound('enter');
     },()=>{
+      photos.disconnect();
+      desktopPhotosRoot.removeEventListener('loadeddata',refreshReveal,true);
+      window.removeEventListener('resize',calibrate);
+      document.body.classList.remove('satin-active');
+      satinReveal.replaceChildren();
       focusIntro.hidden=true;os.inert=false;
       focusIntro.onclick=focusIntro.onpointerdown=focusIntro.onpointermove=focusIntro.onpointerup=null;
       focusIntro.onpointercancel=focusIntro.onlostpointercapture=focusIntro.waitForRest=null;
-    },true);
-    requestAnimationFrame(draw);
-    // Read final icon positions after the desktop entrance settles.
-    Promise.allSettled(os.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished)).then(schedule);
+    },true,clip,force);
   }
 
   function init(){
+    setupSatin();
     setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.pocketSDK.then(discoverMediaLibrary);
     dock.classList.toggle("no-magnify",!state.dockMagnification);
     setInterval(updateClockAndCalendar,30000);

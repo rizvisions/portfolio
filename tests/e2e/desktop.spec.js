@@ -340,7 +340,9 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await page.goto('/');
   const lock=page.locator('#focusIntro'),sheet=lock.locator('.desk-sheet');
   await expect(sheet).toBeVisible();
-  await expect(sheet.locator('.glassFilm')).toHaveAttribute('data-css-width',/\d+/);
+  await expect(page.locator('#os')).toHaveCSS('filter',/satin-field/);
+  await expect(page.locator('#os .menu-bar')).toBeHidden();
+  await expect(page.locator('#satinReveal .menu-bar')).toBeVisible();
   const h=page.viewportSize().height;
   await page.mouse.move(500,h-80);
   await page.mouse.down();
@@ -352,9 +354,9 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await expect(rim).toHaveCSS('mask-image',/linear-gradient/);
   const edge=await rim.boundingBox();
   expect(edge.y+edge.height).toBeCloseTo(h-78,0);
-  for(const layer of ['.glassFilm','.frostSource']){
-    expect(Math.abs((await lock.locator(layer).boundingBox()).y)).toBeLessThan(2);
-  }
+  expect((await page.locator('#os').boundingBox()).y).toBeCloseTo(0,0);
+  await expect(page.locator('#satinClip')).toHaveCSS('clip-path',/78px/);
+  await expect(sheet.locator('.frostWindow')).toHaveCSS('backdrop-filter','none');
   await page.mouse.up();
   await lock.evaluate(el=>el.waitForRest());
   await expect(lock).toBeVisible();
@@ -371,7 +373,7 @@ test('desktop uses the mobile Wake, Develop and glint timings without a navy ove
     const animate=Element.prototype.animate;
     window.entrance=[];
     Element.prototype.animate=function(frames,options){
-      if(this.closest('.desk-sheet'))window.entrance.push([options.duration,options.delay,frames[0].filter??null,frames[0].opacity??null]);
+      if(this.closest('.desk-sheet')||this.id==='satinOptic')window.entrance.push([options.duration,options.delay,frames[0].filter??null,frames[0].opacity??null]);
       return animate.call(this,frames,options);
     };
   });
@@ -386,7 +388,7 @@ test('desktop uses the mobile Wake, Develop and glint timings without a navy ove
 });
 
 test('desktop glass includes a posterless video and its paper, with blue selection on every wallpaper',async({page})=>{
-  const card=page.locator('.photo-file[data-photo-id=video-new]');
+  const card=page.locator('#os .photo-file[data-photo-id=video-new]');
   await expect(card).toBeVisible();
   await card.evaluate(el=>el.classList.add('selected'));
   for(const wallpaper of ['maroon','forest','grid','dark']){
@@ -402,13 +404,48 @@ test('desktop glass includes a posterless video and its paper, with blue selecti
   });
   await page.locator('#controlCenterButton').click();
   await page.locator('.cc-focus-row[data-action=lock]').click();
-  await expect.poll(()=>card.evaluate(el=>{
-    const c=document.querySelector('.desk-sheet .glassFilm');
-    if(!c.dataset.cssWidth)return false;
-    const box=el.querySelector('video').getBoundingClientRect();
-    const pixel=(y)=>c.getContext('2d').getImageData((box.x+box.width/2)*c.width/innerWidth,y*c.height/innerHeight,1,1).data;
-    const center=pixel(box.y+box.height/2),paper=pixel(box.bottom+7);
-    return center[0]>190&&center[1]<70&&paper[1]>50;
-  })).toBe(true);
+  await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
+  const box=await card.locator('video').boundingBox();
+  const buffer=await page.screenshot({clip:{x:Math.floor(box.x+box.width/2)-4,y:Math.floor(box.y+box.height/2),width:8,height:Math.ceil(box.height/2)+15}});
+  const [red,green,paper]=await page.evaluate(async bytes=>{
+    const img=new Image();img.src='data:image/png;base64,'+bytes;await img.decode();
+    const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+    const g=c.getContext('2d');g.drawImage(img,0,0);
+    const pixel=y=>g.getImageData(4,y,1,1).data;
+    return [pixel(0)[0],pixel(0)[1],pixel(c.height-9)[1]];
+  },buffer.toString('base64'));
+  expect(red).toBeGreaterThan(190);
+  expect(green).toBeLessThan(70);
+  expect(paper).toBeGreaterThan(50);
   await expect(page.locator('.desk-sheet .rim')).toHaveCSS('opacity','0');
+});
+
+test('Control Center returns the glass from above without replaying Wake',async({page})=>{
+  const lock=page.locator('#focusIntro');
+  await page.evaluate(()=>{
+    const animate=Element.prototype.animate;
+    window.returns=[];
+    Element.prototype.animate=function(frames,opts){
+      const track=animate.call(this,frames,opts);
+      if(this.matches('.desk-sheet')&&frames[0].transform){
+        window.returns.push(frames.map(f=>new DOMMatrix(f.transform).m42));
+      }
+      return track;
+    };
+  });
+  for(let n=1;n<=2;n++){
+    await page.locator('#controlCenterButton').click();
+    await page.locator('.cc-focus-row[data-action=lock]').click();
+    await expect(lock.locator('.wakeShade')).toHaveCount(0);
+    const paths=await page.evaluate(()=>window.returns);
+    expect(paths).toHaveLength(n);
+    expect(paths.at(-1)[0]).toBe(-page.viewportSize().height);
+    expect(paths.at(-1).at(-1)).toBe(0);
+    await lock.evaluate(el=>el.waitForRest());
+    await expect(page.locator('#os .menu-bar')).toBeHidden();
+    await lock.click();
+    await expect(lock).toBeHidden();
+    await expect(page.locator('#satinReveal>*')).toHaveCount(0);
+    await expect(page.locator('#os .menu-bar')).toBeVisible();
+  }
 });
