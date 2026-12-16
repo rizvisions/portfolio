@@ -441,6 +441,10 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #stage.livePocket :is(#pocketClip,#pocketField){will-change:transform}
 #stage.livePocket #pocketClip{overflow:hidden;z-index:1;background:var(--wall-base)}
 #stage.livePocket #pocketOptic{filter:url(#satin-field);background:var(--wall-base)}
+/* Keep the covered dock in the same filter pass as the grid. A nested
+   backdrop blur can composite above the SVG filter on iOS. The exposed
+   copy and unlocked dock retain their normal backdrop. */
+#stage.livePocket #pocketOptic .p-dock{-webkit-backdrop-filter:none;backdrop-filter:none}
 #stage.livePocket #pocketField:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--wall-base),transparent 6%,transparent 94%,var(--wall-base))}
 .pocketReveal{pointer-events:none;overflow:hidden;z-index:0}
 #lock.livePocket.reeded{background:transparent}
