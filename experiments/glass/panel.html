@@ -1,0 +1,58 @@
+<style>
+#study{position:fixed;z-index:2147483645;left:20px;top:52px;width:197px;padding:10px;color:#fff;border-radius:19px;border:1px solid #ffffff26;background:#19191ce8;box-shadow:0 10px 35px #0002,inset 0 1px #ffffff0d;backdrop-filter:blur(24px);font:13px/1.36 system-ui;letter-spacing:-.015em}
+#study header,#study button,#study footer{display:flex;align-items:center;gap:9px}
+#study header{padding:3px 6px 8px;font-weight:650}
+#study button{background:transparent;color:#eee;border:none;width:100%;padding:8px;border-radius:10px;font:inherit;cursor:pointer;text-align:left}
+#study header button{margin-left:auto;width:auto;font-size:17px;line-height:1;padding:4px 7px}
+#study button:hover{background:#ffffff15}
+#study [aria-pressed=true]{background:#ffffff22;color:white}
+#study kbd{width:20px;border-radius:5px;box-shadow:inset 0 0 0 1px #ffffff2b;font:11px/20px system-ui;text-align:center;color:#ccc}
+#study [aria-pressed=true] kbd{background:white;color:#19191c}
+#study hr{border:0;border-top:1px solid #ffffff1a;margin:7px}
+#study footer{padding:5px 9px;justify-content:space-between}
+#study footer button{width:24px;height:24px;background:var(--swatch);box-shadow:0 0 0 1px #ffffff33;border-radius:50%}
+#study footer button[aria-pressed=true]{outline:1.5px solid white;outline-offset:3px}
+#study p{color:#c7c7cc;font-size:11px;margin:10px 7px;min-height:45px}
+#study button b{margin-left:auto;font-size:10px;color:#bbb}
+#study.fold{width:auto}#study.fold main{display:none}#study.fold header{padding:0}
+#study [data-op=entry]{justify-content:center;background:white;color:#111;font-weight:600}
+#study[hidden]{display:none}
+#focusIntro .optic{display:none}
+body:not([data-optic=control]) .desk-sheet{background:transparent;isolation:auto}
+body:not([data-optic=control]) .desk-sheet :is(.glassFilm,.frostSource){visibility:hidden}
+body:not([data-optic=control]) #focusIntro .optic{display:block;position:absolute;inset:0;z-index:-1;will-change:transform}
+body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter:blur(7px) saturate(155%);backdrop-filter:blur(7px) saturate(155%);background:#8080800b}
+[data-optic=native] .optic{-webkit-backdrop-filter:blur(10px) saturate(132%);backdrop-filter:blur(10px) saturate(132%)}
+[data-optic=svg] .optic{backdrop-filter:url(#satin-field) saturate(132%)}
+[data-optic=hybrid] .optic{-webkit-backdrop-filter:blur(6px) saturate(132%);backdrop-filter:blur(6px) saturate(132%)}
+[data-optic=hybrid] .optic:before{content:"";position:absolute;inset:0;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);-webkit-mask-image:repeating-linear-gradient(90deg,#000,transparent 5px,#000 13px);mask-image:repeating-linear-gradient(90deg,#000,transparent 5px,#000 13px)}
+:is([data-optic=svg],[data-optic=hybrid]) .optic:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#1e171009,transparent 3px,#ffffff18 4px,transparent 7px,#15100a0a 13px);mask-image:linear-gradient(transparent,#000 8%,#000b 91%,transparent)}
+#os.noBadges .notification-badge{visibility:hidden}
+#probe{position:absolute;z-index:100000;left:50%;top:37%;width:90px;height:90px;margin:-45px;border-radius:25%;background:linear-gradient(135deg,#ff227b,#f62 75%,#ffdb42);animation:sweep 3s ease-in-out infinite alternate;pointer-events:none}
+@keyframes sweep{from{transform:translateX(-25vw) rotate(0)}to{transform:translateX(25vw) rotate(165deg)}}
+@media(max-height:645px){#study{top:10px;max-height:94vh;overflow:auto}}
+</style>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feGaussianBlur in="SourceGraphic" stdDeviation="3.2 17" edgeMode="duplicate" result="soft"/>
+<feImage id="grooves" x="0" y="0" width="13" height="1" preserveAspectRatio="none" result="unit"/>
+<feTile in="unit" x="0" y="0" width="100%" height="100%" result="field"/>
+<feDisplacementMap in="soft" in2="field" scale="6" xChannelSelector="R" yChannelSelector="G"/>
+</filter></defs></svg>
+<aside id="study">
+<header>Glass study<button title="Collapse controls" data-op="fold">−</button></header>
+<main>
+<button data-mode="control"><kbd>1</kbd>Current Satin</button>
+<button data-mode="native"><kbd>2</kbd>Native blur</button>
+<button data-mode="svg"><kbd>3</kbd>Refraction</button>
+<button data-mode="hybrid"><kbd>4</kbd>Hybrid</button>
+<hr>
+<footer><button title="Light" data-wall="grid" style="--swatch:#f6f6f5"></button><button title="Dark" data-wall="dark" style="--swatch:#101012"></button><button title="Maroon" data-wall="maroon" style="--swatch:#70243a"></button><button title="Forest" data-wall="forest" style="--swatch:#216345"></button></footer>
+<hr>
+<button data-op="badge">Unread badge<b>ON</b></button>
+<button data-op="move">Moving color<b>OFF</b></button>
+<button data-op="peek">Show desktop<kbd>5</kbd></button>
+<p></p>
+<button data-op="entry">Replay entrance</button>
+</main>
+</aside>
