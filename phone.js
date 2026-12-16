@@ -438,152 +438,16 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
     // Adopt the running entrance without waiting for network or media.
     first?.connectWake?.(touch,reduced.matches);
     const timer=setInterval(lockTime,10000);
-    const rim=lock.querySelector('.rim');
-    let drag=null,dist=0,open=false,flight=null,surfaces=[];
-    function captureSurfaces(){
-      surfaces=[...lock.querySelectorAll('.glassFilm,.frostSource')];
-      if(!surfaces.length)surfaces.push(lock.querySelector('.veil'));
-    }
-    const translate=d=>'translate3d(0,'+d+'px,0)';
-    let idle,attempt=0,interacted=false;
-    function stopIdle(){interacted=true;clearTimeout(idle)}
-    // Each arc shares one timeline with the counter-moving glass and dial.
-    function bounce(from,velocity,done){
-      const frames=[],back=[],corners=[],shine=[];
-      let elapsed=0;
-      function sampleAt(d,offset){
-        const radius=Math.min(48,d*.55)+'px';
-        frames.push({transform:translate(-d),offset});
-        back.push({transform:translate(d),offset});
-        corners.push({borderRadius:'0 0 '+radius+' '+radius,offset});
-        shine.push({opacity:Math.min(1,d/42),offset});
-      }
-      const g=from?Math.max(3400,from*23):1320;
-      let lift=46;
-      if(from){
-        const v=Math.max(-1200,Math.min(0,velocity*1000));
-        const fall=2*from/(Math.sqrt(v*v+2*g*from)-v);
-        for(let i=0;i<=24;i++){
-          const t=fall*i/24;
-          sampleAt(i===24?0:from+v*t-g*t*t/2,t);
-        }
-        elapsed=fall;
-        lift=Math.min(46,from*.35,(from+v*v/(2*g))*.23);
-      }
-      for(const fraction of from?[1,.20]:[1,.23,.045]){
-        const height=lift*fraction,duration=2*Math.sqrt(2*height/g);
-        for(let i=frames.length?1:0;i<=24;i++){
-          const f=i/24;
-          sampleAt(4*height*f*(1-f),elapsed+duration*f);
-        }
-        elapsed+=duration;
-      }
-      for(const list of [frames,back,corners,shine])for(const frame of list)frame.offset/=elapsed;
-      const opts={duration:elapsed*1000,easing:'linear',fill:'forwards'};
-      const tracks=[lock.animate(frames,opts),...surfaces.map(layer=>layer.animate(back,opts)),lock.animate(corners,opts),rim.animate(shine,opts)];
-      flight=tracks;
-      Promise.all(tracks.map(a=>a.finished)).then(()=>{
-        if(flight!==tracks)return;
-        flight=null;paint(0);
-        tracks.forEach(a=>a.cancel());
-        touch.dispatchEvent(new Event('rest'));
-        done?.();
-      },()=>{}); // A touch can catch any arc.
-    }
-    function nudge(){
-      if(interacted||drag||flight||open||!touch.isConnected||reduced.matches)return;
-      if(document.hidden||touch.waking||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
-      captureSurfaces();
-      bounce(0,0,()=>{
-        if(++attempt<2&&!interacted)idle=setTimeout(nudge,5400);
-      });
-    }
-    idle=setTimeout(nudge,2600);
     function clearGlass(){
-      stopIdle();
+
       disposeGlass?.();touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
       if(queueAfterUnlock&&picks.length){queueAfterUnlock=false;slot=-1;rotate()}
       if(!page)feature.querySelector('video[loop]')?.play().catch(()=>{});
     }
-    function paint(d){
-      dist=d;
-      lock.style.transform=translate(-d);
-      for(const layer of surfaces)layer.style.transform=translate(d);
-      if(d<90||lock.style.borderBottomLeftRadius!=='48px'){
-        const radius=Math.min(48,d*.55)+'px';
-        lock.style.borderRadius='0 0 '+radius+' '+radius;
-      }
-      rim.style.opacity=Math.min(1,d/42);
-    }
-    function settle(ok,speed=0){
-      const height=touch.clientHeight;
-      if(drag)paint(drag.d);
-      drag=null;
-      if(ok){open=true;frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse()}
-      const target=ok?height:0;
-      const remaining=Math.abs(target-dist);
-      function complete(){
-        flight=null;
-        if(ok)clearGlass();else paint(0);
-        touch.dispatchEvent(new Event('rest'));
-      }
-      if(reduced.matches||remaining<1||(!ok&&dist<6)){complete();return}
-      if(!ok)return bounce(dist,speed);
-      // Equal and opposite compositor tracks keep the optical layer registered.
-      const velocity=Math.max(0,speed);
-      const duration=Math.max(225,Math.min(460,255+remaining/height*265-velocity*55));
-      const slope=Math.min(.83,.30+velocity*duration/remaining*.24);
-      const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
-      const from=dist;
-      const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
-      for(const layer of surfaces)tracks.push(layer.animate([{transform:translate(from)},{transform:translate(target)}],opts));
-      flight=tracks;
-      Promise.all(tracks.map(a=>a.finished)).then(()=>{
-        if(flight!==tracks)return;
-        complete();
-        tracks.forEach(a=>a.cancel());
-      },()=>{}); // A new touch can catch a returning pane mid-flight.
-    }
-    touch.onpointerdown=e=>{
-      if(open||drag||!e.isPrimary)return;
-      stopIdle();
-      if(flight){
-        const current=touch.getBoundingClientRect().top-lock.getBoundingClientRect().top;
-        flight.forEach(a=>a.cancel());flight=null;paint(Math.max(0,current));
-      }
-      captureSurfaces();
-      drag={id:e.pointerId,origin:e.clientY+dist,d:dist,h:touch.clientHeight,samples:[[e.timeStamp,dist]]};
-      touch.setPointerCapture(e.pointerId);
-    };
-    function sample(e){
-      const d=Math.min(drag.h,Math.max(0,drag.origin-e.clientY));
-      drag.d=d;
-      drag.samples.push([e.timeStamp,d]);
-      while(drag.samples.length>1&&drag.samples[0][0]<e.timeStamp-95)drag.samples.shift();
-    }
-    touch.onpointermove=e=>{
-      if(e.pointerId!==drag?.id)return;
-      sample(e);
-      paint(drag.d);
-    };
-    touch.onpointerup=e=>{
-      if(e.pointerId!==drag?.id)return;
-      sample(e);
-      const [t,start]=drag.samples[0],v=(drag.d-start)/Math.max(16,e.timeStamp-t);
-      const fraction=drag.d/drag.h;
-      // A deliberate flick can travel less. A pause discards old momentum.
-      settle(fraction>=.16&&fraction+Math.max(-.18,Math.min(.19,v*125/drag.h))>=.34,v);
-    };
-    touch.onpointercancel=touch.onlostpointercapture=e=>{if(e.pointerId===drag?.id)settle(false)};
-    lock.onclick=e=>{
-      if(open||drag||e.detail!==0)return;
-      stopIdle();
-      if(flight){flight.forEach(a=>a.cancel());flight=null}
-      captureSurfaces();
-      settle(true);
-    };
-    touch.waitForRest=()=>drag||flight?new Promise(done=>touch.addEventListener('rest',done,{once:true})):Promise.resolve();
+    window.bindRise(touch,lock,reduced,()=>{
+      frozen=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
+    },clearGlass);
   }
   if(!sessionStorage.getItem('pocket-open'))mountLock();
   function animate(el,frames,duration=320){
@@ -1118,4 +982,149 @@ window.startPocket = function ({CONTENT, state, setWallpaper, discoverMediaLibra
   if('serviceWorker' in navigator && (navigator.standalone||matchMedia('(display-mode: standalone)').matches)){
     navigator.serviceWorker.register('./phone-worker.js').catch(()=>{});
   }
+};
+
+
+// One physical model for both locks. Only desktop accepts a stationary click.
+window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false){
+    const rim=lock.querySelector('.rim');
+    let drag=null,dist=0,open=false,flight=null,surfaces=[];
+    function captureSurfaces(){
+      surfaces=[...lock.querySelectorAll('.glassFilm,.frostSource')];
+      if(!surfaces.length)surfaces.push(lock.querySelector('.veil'));
+    }
+    const translate=d=>'translate3d(0,'+d+'px,0)';
+    let idle,attempt=0,interacted=false;
+    function stopIdle(){interacted=true;clearTimeout(idle)}
+    // Each arc shares one timeline with the counter-moving glass and dial.
+    function bounce(from,velocity,done){
+      const frames=[],back=[],corners=[],shine=[];
+      let elapsed=0;
+      function sampleAt(d,offset){
+        const radius=Math.min(48,d*.55)+'px';
+        frames.push({transform:translate(-d),offset});
+        back.push({transform:translate(d),offset});
+        corners.push({borderRadius:'0 0 '+radius+' '+radius,offset});
+        shine.push({opacity:Math.min(1,d/42),offset});
+      }
+      const g=from?Math.max(3400,from*23):1320;
+      let lift=46;
+      if(from){
+        const v=Math.max(-1200,Math.min(0,velocity*1000));
+        const fall=2*from/(Math.sqrt(v*v+2*g*from)-v);
+        for(let i=0;i<=24;i++){
+          const t=fall*i/24;
+          sampleAt(i===24?0:from+v*t-g*t*t/2,t);
+        }
+        elapsed=fall;
+        lift=Math.min(46,from*.35,(from+v*v/(2*g))*.23);
+      }
+      for(const fraction of from?[1,.20]:[1,.23,.045]){
+        const height=lift*fraction,duration=2*Math.sqrt(2*height/g);
+        for(let i=frames.length?1:0;i<=24;i++){
+          const f=i/24;
+          sampleAt(4*height*f*(1-f),elapsed+duration*f);
+        }
+        elapsed+=duration;
+      }
+      for(const list of [frames,back,corners,shine])for(const frame of list)frame.offset/=elapsed;
+      const opts={duration:elapsed*1000,easing:'linear',fill:'forwards'};
+      const tracks=[lock.animate(frames,opts),...surfaces.map(layer=>layer.animate(back,opts)),lock.animate(corners,opts),rim.animate(shine,opts)];
+      flight=tracks;
+      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+        if(flight!==tracks)return;
+        flight=null;paint(0);
+        tracks.forEach(a=>a.cancel());
+        touch.dispatchEvent(new Event('rest'));
+        done?.();
+      },()=>{}); // A touch can catch any arc.
+    }
+    function nudge(){
+      if(interacted||drag||flight||open||!touch.isConnected||reduced.matches)return;
+      if(document.hidden||touch.waking||!lock.classList.contains('ready')){idle=setTimeout(nudge,800);return}
+      captureSurfaces();
+      bounce(0,0,()=>{
+        if(++attempt<2&&!interacted)idle=setTimeout(nudge,5400);
+      });
+    }
+    idle=setTimeout(nudge,2600);
+    function paint(d){
+      dist=d;
+      lock.style.transform=translate(-d);
+      for(const layer of surfaces)layer.style.transform=translate(d);
+      if(d<90||lock.style.borderBottomLeftRadius!=='48px'){
+        const radius=Math.min(48,d*.55)+'px';
+        lock.style.borderRadius='0 0 '+radius+' '+radius;
+      }
+      rim.style.opacity=Math.min(1,d/42);
+    }
+    function settle(ok,speed=0){
+      const height=touch.clientHeight;
+      if(drag)paint(drag.d);
+      drag=null;
+      if(ok){open=true;stopIdle();onOpen()}
+      const target=ok?height:0;
+      const remaining=Math.abs(target-dist);
+      function complete(){
+        flight=null;
+        if(ok)clearGlass();else paint(0);
+        touch.dispatchEvent(new Event('rest'));
+      }
+      if(reduced.matches||remaining<1||(!ok&&dist<6)){complete();return}
+      if(!ok)return bounce(dist,speed);
+      // Equal and opposite compositor tracks keep the optical layer registered.
+      const velocity=Math.max(0,speed);
+      const duration=Math.max(225,Math.min(460,255+remaining/height*265-velocity*55));
+      const slope=Math.min(.83,.30+velocity*duration/remaining*.24);
+      const opts={duration,easing:'cubic-bezier(.24,'+slope+',.28,1)',fill:'forwards'};
+      const from=dist;
+      const tracks=[lock.animate([{transform:translate(-from)},{transform:translate(-target)}],opts)];
+      for(const layer of surfaces)tracks.push(layer.animate([{transform:translate(from)},{transform:translate(target)}],opts));
+      flight=tracks;
+      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+        if(flight!==tracks)return;
+        complete();
+        tracks.forEach(a=>a.cancel());
+      },()=>{}); // A new touch can catch a returning pane mid-flight.
+    }
+    touch.onpointerdown=e=>{
+      if(open||drag||!e.isPrimary||(desktop&&e.button!==0))return;
+      stopIdle();
+      if(flight){
+        const current=touch.getBoundingClientRect().top-lock.getBoundingClientRect().top;
+        flight.forEach(a=>a.cancel());flight=null;paint(Math.max(0,current));
+      }
+      captureSurfaces();
+      drag={startX:e.clientX,startY:e.clientY,moved:false,id:e.pointerId,origin:e.clientY+dist,d:dist,h:touch.clientHeight,samples:[[e.timeStamp,dist]]};
+      touch.setPointerCapture(e.pointerId);
+    };
+    function sample(e){
+      const d=Math.min(drag.h,Math.max(0,drag.origin-e.clientY));
+      if(Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)>5)drag.moved=true;
+      drag.d=d;
+      drag.samples.push([e.timeStamp,d]);
+      while(drag.samples.length>1&&drag.samples[0][0]<e.timeStamp-95)drag.samples.shift();
+    }
+    touch.onpointermove=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      paint(drag.d);
+    };
+    touch.onpointerup=e=>{
+      if(e.pointerId!==drag?.id)return;
+      sample(e);
+      const [t,start]=drag.samples[0],v=(drag.d-start)/Math.max(16,e.timeStamp-t);
+      const fraction=drag.d/drag.h;
+      // A deliberate flick can travel less. A pause discards old momentum.
+      settle((desktop&&!drag.moved)||fraction>=.16&&fraction+Math.max(-.18,Math.min(.19,v*125/drag.h))>=.34,v);
+    };
+    touch.onpointercancel=touch.onlostpointercapture=e=>{if(e.pointerId===drag?.id)settle(false)};
+    (desktop?touch:lock).onclick=e=>{
+      if(open||drag||e.detail!==0)return;
+      stopIdle();
+      if(flight){flight.forEach(a=>a.cancel());flight=null}
+      captureSurfaces();
+      settle(true);
+    };
+    touch.waitForRest=()=>drag||flight?new Promise(done=>touch.addEventListener('rest',done,{once:true})):Promise.resolve();
 };

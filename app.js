@@ -2089,15 +2089,68 @@
     window.addEventListener('resize',tick);
     document.addEventListener('visibilitychange',tick);
     focusIntro.focus({preventScroll:true});
-    focusIntro.onclick=()=>{
-      focusIntro.onclick=null;
+    const sheet=$('.desk-sheet',focusIntro),film=$('.glassFilm',sheet);
+    const wall=getComputedStyle(os).getPropertyValue('--wall-base').trim()||'#f6f6f5';
+    sheet.style.setProperty('--desk-wall',wall);
+    for(const node of [sheet,film,$('.frostSource',sheet),$('.rim',sheet)]) {
+      node.style.transform='';
+      node.style.borderRadius='';
+      node.style.opacity='';
+    }
+    // Build the desktop color field once, then move only the mask during gestures.
+    let pending,finished=false;
+    const copies=new Map();
+    function schedule(){
+      clearTimeout(pending);
+      if(!finished)pending=setTimeout(async()=>{if(!finished){await focusIntro.waitForRest();draw()}},90);
+    }
+    function draw(){
+      if(finished)return;
+      const scale=Math.min(1,Math.sqrt(1050000/(innerWidth*innerHeight)));
+      const scene=document.createElement('canvas');
+      const w=scene.width=Math.round(innerWidth*scale),h=scene.height=Math.round(innerHeight*scale);
+      const ctx=scene.getContext('2d');
+      ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
+      ctx.scale(scale,scale);
+      for(const img of $$('.photo-paper img,.desktop-item img,.dock-item img',os)){
+        const r=img.getBoundingClientRect();
+        if(!r.width||!r.height||!img.src)continue;
+        let source=img;
+        if(!img.src.startsWith('data:')&&new URL(img.src).origin!==location.origin){
+          if(!copies.has(img.src)){
+            const safe=new Image();safe.crossOrigin='anonymous';safe.onload=schedule;
+            copies.set(img.src,safe);safe.src=img.src;
+          }
+          source=copies.get(img.src);
+        }
+        if(!source.naturalWidth)continue;
+        const size=Math.min(source.naturalWidth,source.naturalHeight);
+        ctx.drawImage(source,(source.naturalWidth-size)/2,(source.naturalHeight-size)/2,size,size,r.left,r.top,r.width,r.height);
+      }
+      film.dataset.cssWidth=innerWidth;film.dataset.cssHeight=innerHeight;
+      renderSatin(ctx,film,w,h);
+      frostWidgets(sheet,film);
+    }
+    const observer=new MutationObserver(schedule);
+    observer.observe(desktopPhotosRoot,{childList:true});
+    os.addEventListener('load',schedule,true);
+    window.addEventListener('resize',schedule);
+    window.bindRise(focusIntro,sheet,matchMedia('(prefers-reduced-motion: reduce)'),()=>{
+      finished=true;observer.disconnect();
+      os.removeEventListener('load',schedule,true);
+      window.removeEventListener('resize',schedule);
       window.removeEventListener('resize',tick);
       document.removeEventListener('visibilitychange',tick);
-      clearTimeout(timer);
+      clearTimeout(timer);clearTimeout(pending);
       playSound('enter');
-      focusIntro.classList.add('leaving');
-      setTimeout(()=>{focusIntro.hidden=true;os.inert=false},quiet()?0:560);
-    };
+    },()=>{
+      focusIntro.hidden=true;os.inert=false;
+      focusIntro.onclick=focusIntro.onpointerdown=focusIntro.onpointermove=focusIntro.onpointerup=null;
+      focusIntro.onpointercancel=focusIntro.onlostpointercapture=focusIntro.waitForRest=null;
+    },true);
+    draw();
+    // Read final icon positions after the desktop entrance settles.
+    Promise.allSettled(os.getAnimations({subtree:true}).filter(a=>a instanceof CSSTransition).map(a=>a.finished)).then(schedule);
   }
 
   function init(){

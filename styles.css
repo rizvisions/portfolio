@@ -1644,30 +1644,30 @@ body.desktop-ready .dock-wrap { transition-delay: .2s; }
 #focusIntro[hidden],html[data-boot] #focusIntro,.safari-favorites [hidden]{display:none!important}
 #focusIntro{
  position:fixed;inset:0;z-index:30000;width:100%;height:100%;padding:0;border:0;cursor:pointer;
- display:flex;flex-direction:column;align-items:center;color:white;font:inherit;isolation:isolate;
- background:linear-gradient(180deg,#fffaf218,#fffcf508 54%,#38281510),
- repeating-linear-gradient(90deg,#ffffff1a,transparent 3px,#39270d09 9px,#ffffff08 13px);
- -webkit-backdrop-filter:blur(11px) saturate(132%);backdrop-filter:blur(11px) saturate(132%);
- transition:opacity .55s ease,backdrop-filter .52s ease;
+ outline:none;appearance:none;background:transparent;touch-action:none;user-select:none;color:white;font:inherit;
 }
-#focusIntro.leaving{opacity:0;-webkit-backdrop-filter:blur(0);backdrop-filter:blur(0)}
-#focusIntro>span{transition:opacity .23s ease,scale .38s ease}
-#focusIntro.leaving>span{opacity:0;scale:1.025}
+#focusIntro *{pointer-events:none}
+#focusIntro:active{cursor:grabbing}
+.desk-sheet{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;overflow:hidden;
+ background:var(--desk-wall);isolation:isolate}
+.desk-sheet .glassFilm,.desk-sheet:before,.desk-sheet .rim{position:absolute;inset:0;width:100%;height:100%}
+.desk-sheet .glassFilm{z-index:-2}
+.desk-sheet:before{content:"";z-index:-1;background:linear-gradient(transparent,rgba(13,22,42,.35) 12%,rgba(13,22,42,.31) 24%,transparent 50%)}
+.desk-sheet .rim{top:auto;height:30px;opacity:0;background:linear-gradient(transparent,#ffffff18 82%,#ffffff52);box-shadow:inset 0 -1px 1px #fffd,inset 0 -4px 8px #fff3,inset 0 -9px 13px #12244624}
 .desk-date,.desk-login{text-shadow:0 1px 5px #241b1238;letter-spacing:-.025em}
-body:has(#os[data-wallpaper="grid"]) #focusIntro{color:#352f29db}
-body:has(#os[data-wallpaper="grid"]) .desk-digits .frostWindow{background:#271e1554}
+body:has(#os[data-wallpaper="grid"]) .desk-login{color:#252527}
 .desk-date{margin-top:clamp(22px,11vh,150px);font-size:clamp(18px,3.1vh,40px);font-weight:550}
 .desk-digits{position:relative;margin-top:1vh;width:min(64vw,47vh);height:44vh}
-.desk-digits canvas,.desk-digits .frostWindow{position:absolute;inset:0;width:100%;height:100%}
-.desk-digits .frostWindow{mask-size:100% 100%;-webkit-mask-size:100% 100%;background:#231a102e;backdrop-filter:blur(8px) saturate(180%);-webkit-backdrop-filter:blur(8px) saturate(180%)}
+.desk-digits>canvas,.desk-digits .frostWindow{position:absolute;inset:0;width:100%;height:100%}
+.desk-digits .frostWindow{overflow:hidden;mask-size:100% 100%;-webkit-mask-size:100% 100%}
+.desk-digits .frostSource{position:absolute;max-width:none}
 .desk-login{position:absolute;bottom:7vh;display:grid;justify-items:center;gap:1vh;font-size:clamp(15px,2vh,24px)}
 .desk-login img{width:clamp(38px,7vh,88px);border-radius:50%;box-shadow:0 2px 14px #08142b29}
 .desk-login small{font-size:.81em;opacity:.94}
 @media(prefers-reduced-motion:no-preference){
- #focusIntro:not(.leaving){animation:developDesk 1.45s cubic-bezier(.22,.68,.2,1)}
- @keyframes developDesk{from{background-color:#151412cf;backdrop-filter:blur(32px) saturate(45%)}to{background-color:transparent;backdrop-filter:blur(11px) saturate(132%)}}
+ #focusIntro .glassFilm{animation:developDesk 1.45s cubic-bezier(.22,.68,.2,1)}
+ @keyframes developDesk{from{filter:brightness(.38) blur(17px)}to{filter:none}}
 }
-@media(prefers-reduced-motion:reduce){#focusIntro,#focusIntro>span{transition:none}}
 .project-nav{padding:14px 22px 14px 142px;display:flex;justify-content:space-between}
 .theme-choice[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
 .mac-window .safari-favorites{grid-template-columns:repeat(6,minmax(0,1fr))}
