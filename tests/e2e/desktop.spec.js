@@ -340,6 +340,7 @@ test('Satin and clock sample remain anchored through lift, rebound and swipe',as
   await page.goto('/');
   const lock=page.locator('#focusIntro'),sheet=lock.locator('.desk-sheet');
   await expect(sheet).toBeVisible();
+  await expect(sheet.locator('.glassFilm')).toHaveAttribute('data-css-width',/\d+/);
   const h=page.viewportSize().height;
   await page.mouse.move(500,h-80);
   await page.mouse.down();
@@ -369,10 +370,39 @@ test('desktop uses the mobile Wake, Develop and glint timings without a navy ove
     };
   });
   await page.goto('/');
-  expect(await page.evaluate(()=>window.entrance)).toEqual([
+  await expect.poll(()=>page.evaluate(()=>window.entrance)).toEqual([
     [900,0,null,null],[1800,0,'blur(17px)',null],
+    [1800,0,'blur(6px)',.32],[1800,0,'blur(6px)',.32],
     [1800,0,'blur(6px)',.32],[680,650,null,null]
   ]);
   expect(await page.locator('.desk-sheet').evaluate(el=>getComputedStyle(el,'::before').content)).toBe('none');
   await expect(page.locator('#focusIntro .wakeShade')).toHaveCount(0);
+});
+
+test('desktop glass includes a posterless video and its paper, with blue selection on every wallpaper',async({page})=>{
+  const card=page.locator('.photo-file[data-photo-id=video-new]');
+  await expect(card).toBeVisible();
+  await card.evaluate(el=>el.classList.add('selected'));
+  for(const wallpaper of ['maroon','forest','grid','dark']){
+    await page.locator('#os').evaluate((os,w)=>os.dataset.wallpaper=w,wallpaper);
+    await expect(card.locator('.photo-paper')).toHaveCSS('background-color','rgb(10, 132, 255)');
+  }
+  await card.evaluate(el=>el.classList.remove('selected'));
+  await card.locator('video').evaluate(async video=>{
+    const c=document.createElement('canvas');c.width=c.height=128;
+    const ctx=c.getContext('2d');ctx.fillStyle='red';ctx.fillRect(0,0,128,128);
+    video.crossOrigin='anonymous';video.srcObject=c.captureStream(10);video.muted=true;
+    const playing=video.play();ctx.fillRect(0,0,128,128);await playing;
+  });
+  await page.locator('#controlCenterButton').click();
+  await page.locator('.cc-focus-row[data-action=lock]').click();
+  await expect.poll(()=>card.evaluate(el=>{
+    const c=document.querySelector('.desk-sheet .glassFilm');
+    if(!c.dataset.cssWidth)return false;
+    const box=el.querySelector('video').getBoundingClientRect();
+    const pixel=(y)=>c.getContext('2d').getImageData((box.x+box.width/2)*c.width/innerWidth,y*c.height/innerHeight,1,1).data;
+    const center=pixel(box.y+box.height/2),paper=pixel(box.bottom+7);
+    return center[0]>190&&center[1]<70&&paper[1]>50;
+  })).toBe(true);
+  await expect(page.locator('.desk-sheet .rim')).toHaveCSS('display','none');
 });

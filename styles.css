@@ -724,7 +724,8 @@ body.desktop-dragging, body.desktop-dragging * { cursor: grabbing !important; }
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);
 }
 .selection-rectangle.active { display:block; }
-.desktop-item.selected .desktop-label, .photo-file.selected span { background:var(--accent); }
+.desktop-item.selected .desktop-label { background:var(--accent); }
+.photo-file { --accent:#0a84ff; }
 .photo-file.selected { filter:brightness(.88); box-shadow:0 14px 30px rgba(0,0,0,.28),0 0 0 3px color-mix(in srgb,var(--accent) 80%,white 20%); }
 
 .dock { background:linear-gradient(var(--dock-glass-top),var(--dock-glass-bottom)); border-color:var(--hairline); }
@@ -1652,7 +1653,7 @@ body.desktop-ready .dock-wrap { transition-delay: .2s; }
  background:var(--desk-wall);isolation:isolate}
 .desk-sheet .glassFilm,.desk-sheet .rim{position:absolute;inset:0;width:100%;height:100%}
 .desk-sheet .glassFilm{z-index:-2}
-.desk-sheet .rim{top:auto;height:30px;opacity:0;background:linear-gradient(transparent,#ffffff18 82%,#ffffff52);box-shadow:inset 0 -1px 1px #fffd,inset 0 -4px 8px #fff3,inset 0 -9px 13px #12244624}
+.desk-sheet .rim{display:none}
 .desk-date,.desk-login{text-shadow:0 1px 5px #241b1238;letter-spacing:-.025em}
 body:has(#os[data-wallpaper="grid"]) .desk-login{color:#252527}
 .desk-date{margin-top:clamp(22px,11vh,150px);font-size:clamp(18px,3.1vh,40px);font-weight:550}
@@ -1667,7 +1668,13 @@ body:has(#os[data-wallpaper="grid"]) .desk-login{color:#252527}
 .theme-choice[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
 .mac-window .safari-favorites{grid-template-columns:repeat(6,minmax(0,1fr))}
 .mac-window .safari-address{max-width:58%;margin-inline:auto;padding:0 14px;color:inherit}
-#desktopTikTok,.application-item[data-app=tiktok] img{border-radius:23%;scale:.86}
+#desktopTikTok,.application-item[data-app=tiktok] img{scale:.96}
+#desktopTikTok,.application-item[data-app=tiktok] img,.dock-item[data-app=tiktok] img,.safari-favorites [data-external*="tiktok.com"] img{
+ clip-path:inset(5.5% round 22%);
+}
+.desk-sheet.preroll{filter:brightness(.06)}
+.desk-sheet.preroll .desk-date,.desk-sheet.preroll .desk-login,.desk-sheet.preroll .desk-digits{opacity:.32;filter:blur(6px)}
+
 html.tablet #os.pocket,html.tablet #firstPaint,html.tablet[data-boot] #firstPaint{max-width:none}
 html.tablet .p-dock{max-width:560px}
 html.tablet :is(#launcher,.glass-launcher) .p-stack{width:min(89%,570px,55dvh);margin-inline:auto}
