@@ -30,7 +30,7 @@ export function build(){
     id:name,displayName:['Camera','Chicago','Hasselblad','River'][i],src:'assets/photos/'+name+'.jpg',type:'image',
     x:[19,81,83,16][i],y:[32,31,54,57][i],rotation:[-9,8,-5,6][i]
   }));
-  html=html.replace('<canvas class="glassFilm"></canvas>','<i class="optic"></i><canvas class="glassFilm"></canvas>').replace('<body class="focus-pending">','<body class="focus-pending" data-optic="hybrid">');
+  html=html.replace('<canvas class="glassFilm"></canvas>','<i class="optic"></i><canvas class="glassFilm"></canvas>').replace('<body class="focus-pending">','<body class="focus-pending" data-optic="svg">');
   html=html.replace("animate(node.querySelector('.glassFilm'),","animate(node.querySelector(document.body.dataset.optic==='control'?'.glassFilm':'.optic'),");
   html+='<style>' +read('styles.css')+read('phone.css')+'</style>'+read('experiments/glass/panel.html')+
     script(read('site-content.js')+'\nObject.assign(window.RIZVISIONS_CONTENT,{mediaLoading:false,desktopPhotos:'+JSON.stringify(shots)+'});')+

@@ -1,21 +1,43 @@
 (()=>{
  const q=s=>document.querySelector(s),panel=q('#study'),os=q('#os'),lock=q('#focusIntro'),sheet=q('.desk-sheet');
- const stripe=document.createElement('canvas');stripe.width=13;stripe.height=1;
- const ctx=stripe.getContext('2d');
- for(let x=0;x<13;x++){
-   const a=2*Math.PI*(x+.5)/13;
-   ctx.fillStyle='rgb('+Math.round(128-119*(Math.sin(a)-.18*Math.sin(2*a)))+','+Math.round(128+27*Math.cos(a))+',128)';
-   ctx.fillRect(x,0,1,1);
+ // Reproduce the sampling grid used by capture() and renderSatin(). The
+ // original works in a 900k-pixel canvas, then scales the film to the window.
+ // Only the lighting and displacement maps are static. The scene stays live.
+ function calibrate(){
+   const factor=Math.min(1,Math.sqrt(900000/(innerWidth*innerHeight)));
+   const w=Math.max(1,Math.round(innerWidth*factor)),h=128;
+   const scale=innerWidth/w,ribs=Math.max(1,Math.round(w/13));
+   // Three box passes have variance sum(radius*(radius+1)/3).
+   q('#spread').setAttribute('stdDeviation',[Math.sqrt(10)*scale,Math.sqrt(884/3)*scale].join(' '));
+   q('#bend').setAttribute('scale',6*scale);
+   const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+   const ctx=canvas.getContext('2d'),field=ctx.createImageData(w,h),shine=ctx.createImageData(w,h);
+   for(let x=0;x<w;x++){
+     const a=2*Math.PI*(x+.5)*ribs/w;
+     const dx=-2.8*(Math.sin(a)-.18*Math.sin(2*a)),dy=.65*Math.cos(a);
+     const light=((1+Math.cos(a-.8))/2)**6,dark=((1+Math.cos(a+1))/2)**3;
+     for(let y=0;y<h;y++){
+       const v=(y+.5)/h,k=Math.min(1,v*14,(1-v)*13)*(1-.38*v),i=4*(y*w+x);
+       field.data[i]=127.5+42.5*dx*k;field.data[i+1]=127.5+42.5*dy*k;field.data[i+3]=255;
+       shine.data[i]=shine.data[i+1]=shine.data[i+2]=light>dark?255:0;
+       shine.data[i+3]=Math.abs(58*light-30*dark)*k;
+     }
+   }
+   for(const [id,map] of [['#grooves',field],['#shine',shine]]){
+     ctx.putImageData(map,0,0);q(id).setAttribute('href',canvas.toDataURL());
+   }
  }
- q('#grooves').setAttribute('href',stripe.toDataURL());
+ calibrate();
+ let resizeTimer;
+ window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(calibrate,120)});
  const probe=document.createElement('div');probe.className='colorProbe';probe.hidden=true;os.append(probe);
- const modeTips={control:'Snapshot. The badge and moving color are missing here. Switch to 2–4 to see them.',native:'Live blur. Watch the red badge above Messages as you toggle it.',svg:'Live fluted glass. Try Moving color, then drag up slowly to reveal the sharp square.',hybrid:'A synced desktop copy with soft ridges. Try the unread badge and moving color.'};
+ const modeTips={control:'Original snapshot. Press 3 to see the badge and moving color through the glass.',svg:'Live desktop. Press 1 to compare the same layout with the original Satin.'};
  // A separate fallback for engines without composited backdrop filters.
  // Mirror the rendered layout once per lock. Keep badge, probe and theme in sync.
  const optic=q('.optic');
  let copy;
  function syncMirror(){
-   if(lock.hidden||document.body.dataset.optic==='control'||(!fallback&&document.body.dataset.optic!=='hybrid')){
+   if(lock.hidden||document.body.dataset.optic==='control'||!fallback){
      optic.replaceChildren();copy=null;return;
    }
    if(!copy){
@@ -40,10 +62,9 @@
  const fallback=!/Chrome|Chromium/.test(navigator.userAgent)||!CSS.supports('backdrop-filter','url(#satin-field)');
  if(fallback){
     document.body.dataset.copy='';
-    modeTips.native=modeTips.svg='Using a blurred copy here. Open in desktop Chrome for direct filtering.';
-    q('[data-mode=native]').lastChild.data='Blur (copy)';
-    q('[data-mode=svg]').lastChild.data='Ridges (copy)';
- }else document.body.dataset.optic='svg';
+    modeTips.svg='Satin on a desktop copy. Open in desktop Chrome for live filtering.';
+    q('[data-mode=svg]').lastChild.data='Satin (copy)';
+ }
  function update(){
    syncMirror();
    q('[data-op=move]').setAttribute('aria-pressed',String(!probe.hidden));
@@ -86,7 +107,7 @@
  };
  window.addEventListener('keydown',e=>{
    if(e.repeat||e.target.closest('input,textarea,[contenteditable]')||e.ctrlKey||e.altKey||e.metaKey)return;
-   if(/^[1-4]$/.test(e.key))panel.querySelectorAll('[data-mode]')[+e.key-1].click();
+   if(e.key==='1'||e.key==='3')q(e.key==='1'?'[data-mode=control]':'[data-mode=svg]').click();
    if(e.key==='5')q('[data-op=peek]').click();
    if(e.key.toLowerCase()==='h')panel.hidden=!panel.hidden;
  });

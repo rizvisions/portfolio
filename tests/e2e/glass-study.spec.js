@@ -18,9 +18,17 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     await expect(page.locator('#os .photo-file')).toHaveCount(4);
     const badge=page.locator('#os .desktop-item .notification-badge').first();
     const r=await badge.boundingBox();
-    for(const mode of ['native','svg','hybrid','control']){
+    for(const mode of ['svg','control']){
       await page.locator('[data-mode='+mode+']').click();
       await page.waitForTimeout(650);
+      const preview=await page.screenshot({type:'jpeg',quality:65});
+      const small=await page.evaluate(async bytes=>{
+        const img=new Image();img.src='data:image/jpeg;base64,'+bytes;await img.decode();
+        const c=document.createElement('canvas');c.width=560;c.height=350;
+        c.getContext('2d').drawImage(img,0,0,560,350);
+        return c.toDataURL('image/jpeg',.82).split(',')[1];
+      },preview.toString('base64'));
+      console.log('GLASSIMG',name,mode,small);
       const shot=async()=>page.screenshot({clip:{x:r.x-40,y:r.y-40,width:100,height:100}});
       const before=await shot();
       await page.locator('[data-op=badge]').click();
@@ -42,9 +50,10 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
         return [max,n,Math.round(Math.sqrt(xx/n)),Math.round(Math.sqrt(yy/n))];
       },[before.toString('base64'),after.toString('base64')]);
       await page.locator('[data-op=badge]').click();
+      console.log('SPREAD',name,mode,delta);
       if(mode==='control')expect(delta[0]).toBe(0);
       else expect(delta[0]).toBeGreaterThan(20);
-      if(mode==='hybrid')expect(delta[2]).toBeGreaterThan(6);
+      if(mode==='svg')expect(delta[3]).toBeGreaterThan(delta[2]*1.6);
       await page.locator('[data-op=move]').click();
       await page.addStyleTag({content:'.colorProbe{animation:none!important;transform:translateX(-210px)!important}'});
       await page.waitForTimeout(250);
@@ -77,9 +86,9 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
       await page.locator('#focusIntro').evaluate(el=>el.waitForRest());
     }
     const lock=page.locator('#focusIntro');
-    await page.keyboard.press('4');
+    await page.keyboard.press('3');
     await page.locator('[data-wall=maroon]').click();
-    await expect(page.locator('.mirror .os')).toHaveAttribute('data-wallpaper','maroon');
+    await expect(page.locator('#os')).toHaveAttribute('data-wallpaper','maroon');
     await page.locator('[data-op=entry]').click();
     await expect(lock.locator('.wakeShade')).toHaveCount(1);
     await page.waitForTimeout(1100);
@@ -95,7 +104,7 @@ test('live glass comparison and frame sampling',async({browser},info)=>{
     await expect(page.locator('.optic')).toHaveCSS('transform','none');
     await page.locator('[data-op=peek]').click();
     await expect(lock).toBeHidden();
-    await page.locator('[data-mode=hybrid]').click();
+    await page.locator('[data-mode=svg]').click();
     await expect(lock).toBeVisible();
     expect(errors).toEqual([]);
     await page.close();

@@ -22,14 +22,11 @@ body:not([data-optic=control]) .desk-sheet{background:transparent;isolation:auto
 body:not([data-optic=control]) .desk-sheet :is(.glassFilm,.frostSource){visibility:hidden}
 body:not([data-optic=control]) #focusIntro .optic{display:block;position:absolute;inset:0;z-index:-1;will-change:transform}
 body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter:blur(7px) saturate(155%);backdrop-filter:blur(7px) saturate(155%);background:#8080800b}
-[data-optic=native] .optic{-webkit-backdrop-filter:blur(10px) saturate(132%);backdrop-filter:blur(10px) saturate(132%)}
-[data-optic=svg] .optic{backdrop-filter:url(#satin-field) saturate(132%)}
-[data-optic=hybrid] .optic{background:var(--desk-wall)}
+[data-optic=svg] .optic{backdrop-filter:url(#satin-field)}
 .optic .mirror{position:absolute;inset:0;filter:blur(9px) saturate(132%);background:var(--desk-wall)}
 .optic .mirror .os{background:var(--wall-base)}
 .optic .mirror .os.noBadges .notification-badge{visibility:hidden}
 .optic .mirror .copyTikTok{scale:.96;clip-path:inset(5.5% round 22%)}
-:is([data-optic=svg],[data-optic=hybrid]) .optic:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#1e171009,transparent 3px,#ffffff11 4px,transparent 7px,#15100a0a 13px);mask-image:linear-gradient(transparent,#000 8%,#000b 91%,transparent)}
 #os.noBadges .notification-badge{visibility:hidden}
 /* Contain every desktop child beneath the sheet, even during compositor changes. */
 #os{isolation:isolate;position:relative;z-index:0}
@@ -45,23 +42,23 @@ body:not([data-optic=control]) .desk-digits .frostWindow{-webkit-backdrop-filter
 
 .optic{font-style:normal}
 body[data-copy] .optic{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--desk-wall)}
-body[data-copy][data-optic=native] .mirror{filter:blur(10px) saturate(132%)}
-body[data-copy][data-optic=svg] .mirror{filter:blur(8px) saturate(132%)}
+body[data-copy][data-optic=svg] .mirror{filter:url(#satin-field)}
 </style>
 <svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
 <defs><filter id="satin-field" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
-<feGaussianBlur in="SourceGraphic" stdDeviation="5.4 17" edgeMode="duplicate" result="soft"/>
-<feImage id="grooves" x="0" y="0" width="13" height="1" preserveAspectRatio="none" result="unit"/>
-<feTile in="unit" x="0" y="0" width="100%" height="100%" result="field"/>
-<feDisplacementMap in="soft" in2="field" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+<feGaussianBlur id="spread" in="SourceGraphic" stdDeviation="3.16 17.17" edgeMode="duplicate" result="soft"/>
+<feImage id="grooves" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="field"/>
+<feDisplacementMap id="bend" in="soft" in2="field" scale="6" xChannelSelector="R" yChannelSelector="G" result="refracted"/>
+<feGaussianBlur in="refracted" stdDeviation="0.8 0.01" edgeMode="duplicate" result="smooth"/>
+<feColorMatrix in="smooth" type="saturate" values="1.32" result="color"/>
+<feImage id="shine" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="light"/>
+<feBlend in="light" in2="color" mode="soft-light"/>
 </filter></defs></svg>
 <aside id="study">
 <header>Glass study<button title="Collapse controls" data-op="fold">−</button></header>
 <main>
 <button data-mode="control"><kbd>1</kbd>Current Satin</button>
-<button data-mode="native"><kbd>2</kbd>Native blur</button>
-<button data-mode="svg"><kbd>3</kbd>Refraction</button>
-<button data-mode="hybrid"><kbd>4</kbd>Mirrored glass</button>
+<button data-mode="svg"><kbd>3</kbd>Live Satin</button>
 <hr>
 <footer><button title="Light" data-wall="grid" style="--swatch:#f6f6f5"></button><button title="Dark" data-wall="dark" style="--swatch:#101012"></button><button title="Maroon" data-wall="maroon" style="--swatch:#70243a"></button><button title="Forest" data-wall="forest" style="--swatch:#216345"></button></footer>
 <hr>
