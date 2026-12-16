@@ -821,6 +821,16 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
   });
   for(const pass of ['load','relock']){
     if(pass==='relock'){
+      await page.evaluate(()=>{
+        const animate=Element.prototype.animate;
+        Element.prototype.animate=function(frames,opts){
+          const a=animate.call(this,frames,opts);
+          if(this.id==='lock'&&frames[0].transform&&opts.duration===460){
+            requestAnimationFrame(()=>{window.firstRim=this.getBoundingClientRect().bottom});
+          }
+          return a;
+        };
+      });
       await page.locator('#launcher [data-go=settings]').click();
       await page.locator('[data-relock]').click();
     }
@@ -828,6 +838,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
     await expect(lock).toBeVisible({timeout:10000});
     await lock.evaluate(el=>el.parentElement.waitForRest());
     await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
+    if(pass==='relock')expect(Math.abs(await page.evaluate(()=>window.firstRim))).toBeLessThan(1);
     expect(await backdrop()).toBe('none');
     // Hold the sheet still. Compare the same screen pixels above and below
     // the moving edge, excluding the handle and the dock's own border.

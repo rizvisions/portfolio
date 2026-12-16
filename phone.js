@@ -380,6 +380,17 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const resize=new ResizeObserver(()=>{calibrate();sync()});
     resize.observe(stage);
     stage.classList.add('livePocket');
+    // Give the SVG filter a paint behind the startup film before fading it.
+    // A slow first raster must not consume the entire crossfade.
+    const surface=sheet.parentElement;
+    if(surface.classList.contains('riseSurface')){
+      sheet.classList.add('preparingPocket');
+      requestAnimationFrame(()=>requestAnimationFrame(async()=>{
+        if(!sheet.isConnected)return;
+        await surface.waitForRest();
+        if(sheet.isConnected)sheet.classList.remove('preparingPocket');
+      }));
+    }
     sheet.classList.add('livePocket');
     return ()=>{
       cleanup.abort();resize.disconnect();reveal.remove();
@@ -1196,6 +1207,15 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,boun
           clip.animate(frames.map(({offset,clipPath})=>({offset,clipPath})),opts));
       }
       flight=tracks;
+      // On mobile, hold the first pose through layout and first paint.
+      // A gesture that catches the glass owns it from that point onward.
+      if(slider){
+        const starting=tracks.filter(a=>a.playState==='running');
+        for(const a of starting){a.pause();a.currentTime=0}
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(flight===tracks)for(const a of starting)a.play();
+        }));
+      }
       Promise.all(tracks.map(a=>a.finished)).then(()=>{
         if(flight!==tracks)return;
         flight=null;paint(0);tracks.forEach(a=>a.cancel());

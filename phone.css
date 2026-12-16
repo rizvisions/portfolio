@@ -452,3 +452,4 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 @media(prefers-reduced-motion:no-preference){
   .riseSurface #lock.livePocket :is(.glassFilm,.frostSource){transition:opacity .18s ease-out}
 }
+.riseSurface #lock.livePocket.preparingPocket :is(.glassFilm,.frostSource){opacity:.999;transition:none}
