@@ -999,7 +999,8 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(video).toHaveJSProperty('paused',false);
   await expect(page.locator('.glass-feature video')).toHaveCount(0);
   await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
-  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+  await expect(video).toHaveCSS('display','none');
+  await expect(page.locator('#feature .coveredStill')).toBeVisible();
   await video.evaluate(el=>{window.firstPlayer=el});
   await unlock(page);
   await expect(page.locator('.coveredStill')).toHaveCount(0);
@@ -1010,7 +1011,8 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(page.locator('#lock.livePocket')).toBeVisible();
   await expect(video).toHaveJSProperty('paused',false);
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
-  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+  await expect(video).toHaveCSS('display','none');
+  await expect(page.locator('#feature .coveredStill')).toBeVisible();
 });
 
 test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
@@ -1028,4 +1030,38 @@ test('Rise glass completes a committed unlock if a secondary animation is cancel
   expect(await page.evaluate(()=>window.droppedTrack)).toBe(true);
   await expect(page.locator('.pocketReveal')).toHaveCount(0);
   await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
+});
+
+test('Rise glass keeps fine detail behind Satin from photo arrival through unlock',async({page},info)=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  let release;
+  const gate=new Promise(done=>release=done);
+  await page.route('**/photo-old.jpg*',async route=>{
+    await gate;
+    const stripes=Array.from({length:40},(_,i)=>'<rect y="'+4*i+'" width="160" height="4" fill="'+(i%2?'red':'blue')+'"/>').join('');
+    await route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160">'+stripes+'</svg>'});
+  });
+  await page.goto('/',{waitUntil:'domcontentloaded'});
+  await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
+  release();
+  await page.waitForSelector('#feature .coveredStill');
+  const box=await page.locator('#feature').boundingBox();
+  const detail=async()=>{
+    const shot=await page.screenshot({clip:{x:Math.round(box.x+box.width*.25),y:Math.round(box.y+box.height*.22),width:64,height:64},scale:'css'});
+    await info.attach('widget',{body:shot,contentType:'image/png'});
+    return page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img,0,0,64,64);
+      const pixels=ctx.getImageData(0,0,64,64).data;
+      let sum=0;
+      for(let i=256;i<pixels.length;i+=4)sum+=Math.abs(pixels[i]-pixels[i-256]);
+      return sum/(64*63);
+    },shot.toString('base64'));
+  };
+  await expect(page.locator('#feature img')).toHaveCSS('display','none');
+  for(let i=0;i<5;i++)expect(await detail()).toBeLessThan(24);
+  await unlock(page);
+  expect(await detail()).toBeGreaterThan(35);
 });
