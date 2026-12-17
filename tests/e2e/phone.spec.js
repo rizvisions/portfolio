@@ -903,6 +903,33 @@ test('Rise glass accepts a late photo on both sides without a baked-in cover',as
   for(const selector of ['#feature','.pocketReveal .glass-feature']){
     await expect(page.locator(selector+' img')).toHaveJSProperty('naturalWidth',200);
   }
+  // A sharp horizontal cut can pass a center-only blur check. Inspect
+  // the actual bottom edge, and ensure the repaint extends past the tile.
+  const tile=await page.locator('#feature').boundingBox();
+  const field=await page.locator('#pocketOptic > .widgetField').boundingBox();
+  expect(field.y).toBeLessThan(tile.y-55);
+  expect(field.y+field.height).toBeGreaterThan(tile.y+tile.height+55);
+  const edge=async()=>{
+    const shot=await page.screenshot({scale:'css',clip:{x:Math.round(tile.x+tile.width*.5-12),
+      y:Math.round(tile.y+tile.height)-16,width:24,height:32}});
+    return page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img,0,0);
+      const rows=Array.from({length:32},(_,y)=>{
+        const p=ctx.getImageData(0,y,24,1).data;
+        let sum=0;
+        for(let i=0;i<p.length;i+=4)sum+=p[i]-p[i+1];
+        return sum/24;
+      });
+      return {jump:Math.max(...rows.slice(13,20).map((v,i)=>Math.abs(v-rows[12+i]))),spill:rows[22]};
+    },shot.toString('base64'));
+  };
+  for(let i=0;i<4;i++){
+    const sample=await edge();
+    expect(sample.jump,JSON.stringify(sample)).toBeLessThan(28);
+  }
+  await expect.poll(async()=>(await edge()).spill).toBeGreaterThan(20);
   expect(await page.evaluate(()=>window.startupRepaints)).toBe(0);
   await expect(film).toHaveCSS('opacity','0');
   await unlock(page);
@@ -1000,26 +1027,28 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(page.locator('.glass-feature video')).toHaveCount(0);
   await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
   await expect(video).toHaveCSS('display','none');
-  await expect(page.locator('#feature .coveredStill')).toBeVisible();
+  await expect(page.locator('#pocketOptic > .widgetField')).toBeVisible();
   const rect=await page.locator('#feature').boundingBox();
   // Verify playback reaches the screen through Satin, including after
   // the first decoded frame. A running but invisible player must fail.
   const colors=new Set();
   await expect.poll(async()=>{
-    const shot=await page.screenshot({clip:{x:Math.round(rect.x+rect.width*.42),y:Math.round(rect.y+rect.height*.35),width:12,height:12},scale:'css'});
+    const shot=await page.screenshot({clip:{x:Math.round(rect.x+rect.width*.42),y:Math.round(rect.y+rect.height)-24,width:12,height:36},scale:'css'});
     const delta=await page.evaluate(async data=>{
       const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
       const ctx=document.createElement('canvas').getContext('2d');
       ctx.drawImage(img,0,0);
+      // Both video colors must reach beyond the tile as the clip plays.
       const [r,,b]=ctx.getImageData(6,6,1,1).data;
-      return r-b;
+      const [outerR,,outerB]=ctx.getImageData(6,30,1,1).data;
+      return Math.sign(r-b)*(outerR-outerB)>16?r-b:0;
     },shot.toString('base64'));
     if(Math.abs(delta)>65)colors.add(Math.sign(delta));
     return colors.size;
   },{timeout:8000,intervals:[160,230,310]}).toBe(2);
   await video.evaluate(el=>{window.firstPlayer=el});
   await unlock(page);
-  await expect(page.locator('.coveredStill')).toHaveCount(0);
+  await expect(page.locator('.widgetField')).toHaveCount(0);
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
   await page.locator('#launcher [data-go=settings]').click();
   await expect(video).toHaveJSProperty('paused',true);
@@ -1028,7 +1057,7 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(video).toHaveJSProperty('paused',false);
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
   await expect(video).toHaveCSS('display','none');
-  await expect(page.locator('#feature .coveredStill')).toBeVisible();
+  await expect(page.locator('#pocketOptic > .widgetField')).toBeVisible();
 });
 
 test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
@@ -1061,7 +1090,7 @@ test('Rise glass keeps fine detail behind Satin from photo arrival through unloc
   await page.goto('/',{waitUntil:'domcontentloaded'});
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
   release();
-  await page.waitForSelector('#feature .coveredStill');
+  await page.waitForSelector('#pocketOptic > .widgetField');
   const box=await page.locator('#feature').boundingBox();
   const detail=async()=>{
     const shot=await page.screenshot({clip:{x:Math.round(box.x+box.width*.25),y:Math.round(box.y+box.height*.22),width:64,height:64},scale:'css'});

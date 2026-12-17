@@ -194,7 +194,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   const autoPicks=()=>localStorage.getItem('autoPicks')!=='0';
   let picks=[],slot=-1,shown=null,loading=false;
   let ticket=0,swiping=false,rotating=false,mirror=null;
-  const currentFrameNode=()=>feature.querySelector(':scope > :not(.departing,.incoming,.coveredStill)');
+  const currentFrameNode=()=>feature.querySelector(':scope > :not(.departing,.incoming)');
   const playable=()=>!document.hidden&&!page&&!reduced.matches&&!navigator.connection?.saveData;
   function playback(){
     const v=feature.querySelector('video');
@@ -454,6 +454,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     // The launcher owns the only playback element. Mirror its decoded
     // pixels below the rim without creating a second video or stream.
     const sharp=copy.querySelector('.glass-feature');
+    const optic=q('#pocketOptic');
+    stage.classList.add('livePocket');
     let stopVideo=()=>{},lastSurface;
     mirror=(transition=false)=>{
       const prior=lastSurface;
@@ -466,9 +468,17 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       // Satin a soft raster even on a frame where WebKit skips the filter.
       const movie=node.tagName==='VIDEO';
       const frame=document.createElement('canvas'),covered=document.createElement('canvas');
-      covered.className='coveredStill';
       const side=Math.min(360,node.videoWidth||node.naturalWidth||360,node.videoHeight||node.naturalHeight||360);
       frame.width=frame.height=side;
+      // WebKit can repaint just the changed canvas bounds, truncating
+      // the parent Satin blur there. Include the full filter support
+      // (3 sigma plus displacement) on every side, even on video frames.
+      const field=document.createElement('canvas');
+      field.className='widgetField';
+      // Paint alongside the launcher. A button or scroll container can
+      // restrict WebKit's repaint to the control even with visible overflow.
+      optic.append(field);
+      const paint=field.getContext('2d',{willReadFrequently:true});
       const size=feature.clientWidth||160;
       covered.width=Math.max(1,Math.round(size/4));
       covered.height=Math.max(1,Math.round(size/22));
@@ -479,6 +489,38 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       const start=performance.now();
       const duration=transition&&!reduced.matches?(prior?320:460):0;
       const base=getComputedStyle(root).getPropertyValue('--wall-base');
+      const tile=document.createElement('canvas');
+      const draw=tile.getContext('2d',{willReadFrequently:true});
+      let path,rect;
+      function layoutField(){
+        // The field extends past the button. Draw the rounded tile inside
+        // the transparent guard area so only its source pixels are clipped.
+        const w=feature.clientWidth,h=feature.clientHeight;
+        if(!w||!h){path=null;return}
+        const box=feature.getBoundingClientRect(),base=optic.getBoundingClientRect();
+        field.style.left=(box.left-base.left-24)+'px';
+        field.style.top=(box.top-base.top-72)+'px';
+        field.width=tile.width=w+48;field.height=tile.height=h+144;
+        path=new Path2D();
+        path.roundRect(24,72,w,h,.22*Math.min(w,h));
+        rect=[24,72,w,h];
+        publish();
+      }
+      function publish(){
+        if(!path)return;
+        draw.clearRect(0,0,tile.width,tile.height);
+        draw.save();
+        draw.clip(path);
+        draw.drawImage(covered,...rect);
+        draw.restore();
+        // One full padded write, including all transparent pixels. A
+        // clipped draw into a visible canvas can invalidate just the tile.
+        paint.globalCompositeOperation='copy';
+        paint.drawImage(tile,0,0);
+      }
+      const bounds=new ResizeObserver(layoutField);
+      bounds.observe(feature);bounds.observe(stage);
+      layoutField();
       const render=()=>{
         const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
         if(!a||movie&&node.readyState<2)return;
@@ -493,10 +535,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         }
         soft.drawImage(frame,0,0,covered.width,covered.height);
         soft.globalAlpha=1;
+        publish();
       };
       render();
       sharp.replaceChildren(movie?frame:node.cloneNode(true));
-      feature.append(covered);
       let fade;
       if(duration){
         fade=setInterval(()=>{
@@ -504,15 +546,15 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
           if(performance.now()-start>=duration)clearInterval(fade);
         },50);
       }
-      stopVideo=()=>{clearInterval(fade);covered.remove()};
+      let timer;
+      stopVideo=()=>{clearInterval(timer);clearInterval(fade);bounds.disconnect();field.remove()};
       if(!movie)return;
       // Bound SVG repaints and freeze both views together during a drag.
       let last=-1;
-      const timer=setInterval(()=>{
+      timer=setInterval(()=>{
         if(document.hidden||node.paused||node.currentTime===last||opening||sheet.getBoundingClientRect().top!==0)return;
         last=node.currentTime;render();
       },100);
-      stopVideo=()=>{clearInterval(timer);clearInterval(fade);covered.remove()};
     };
     mirror();
     reveal.append(wall,copy);
@@ -521,7 +563,6 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     sync();
     const resize=new ResizeObserver(()=>{calibrate();sync()});
     resize.observe(stage);
-    stage.classList.add('livePocket');
     // Give the SVG filter a paint behind the startup film before fading it.
     // A slow first raster must not consume the entire crossfade.
     const surface=sheet.parentElement;
