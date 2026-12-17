@@ -1001,6 +1001,22 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
   await expect(video).toHaveCSS('display','none');
   await expect(page.locator('#feature .coveredStill')).toBeVisible();
+  const rect=await page.locator('#feature').boundingBox();
+  // Verify playback reaches the screen through Satin, including after
+  // the first decoded frame. A running but invisible player must fail.
+  const colors=new Set();
+  await expect.poll(async()=>{
+    const shot=await page.screenshot({clip:{x:Math.round(rect.x+rect.width*.42),y:Math.round(rect.y+rect.height*.35),width:12,height:12},scale:'css'});
+    const delta=await page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img,0,0);
+      const [r,,b]=ctx.getImageData(6,6,1,1).data;
+      return r-b;
+    },shot.toString('base64'));
+    if(Math.abs(delta)>65)colors.add(Math.sign(delta));
+    return colors.size;
+  },{timeout:8000,intervals:[160,230,310]}).toBe(2);
   await video.evaluate(el=>{window.firstPlayer=el});
   await unlock(page);
   await expect(page.locator('.coveredStill')).toHaveCount(0);

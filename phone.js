@@ -221,7 +221,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     feature.setAttribute('aria-label',item?'Open '+item.displayName:'Photos');
     feature.classList.toggle('clip',item?.type==='video');
     feature.replaceChildren(...(node?[node]:[]));
-    mirror?.();
+    mirror?.(true);
     playback();
     if(!node||locked()||reduced.matches)return;
     // Keep the outgoing pixels until the new, decoded frame covers them.
@@ -454,9 +454,11 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     // The launcher owns the only playback element. Mirror its decoded
     // pixels below the rim without creating a second video or stream.
     const sharp=copy.querySelector('.glass-feature');
-    let stopVideo=()=>{};
-    mirror=()=>{
+    let stopVideo=()=>{},lastSurface;
+    mirror=(transition=false)=>{
+      const prior=lastSurface;
       stopVideo();
+      lastSurface=null;
       sharp.classList.toggle('clip',feature.classList.contains('clip'));
       const node=currentFrameNode();
       if(!node){sharp.replaceChildren();return}
@@ -473,16 +475,36 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       const ctx=frame.getContext('2d',{willReadFrequently:true});
       const soft=covered.getContext('2d',{willReadFrequently:true});
       soft.imageSmoothingQuality='high';
+      lastSurface=covered;
+      const start=performance.now();
+      const duration=transition&&!reduced.matches?(prior?320:460):0;
+      const base=getComputedStyle(root).getPropertyValue('--wall-base');
       const render=()=>{
         const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
         if(!a||movie&&node.readyState<2)return;
         ctx.drawImage(node,(w-a)/2,(h-a)/2,a,a,0,0,side,side);
+        // Blend in the tiny bitmap. Animating the element itself promotes
+        // a separate layer that can bypass the parent filter on Safari.
+        const progress=duration?Math.min(1,(performance.now()-start)/duration):1;
+        if(progress<1){
+          if(prior)soft.drawImage(prior,0,0,covered.width,covered.height);
+          else{soft.fillStyle=base;soft.fillRect(0,0,covered.width,covered.height)}
+          soft.globalAlpha=progress*(2-progress);
+        }
         soft.drawImage(frame,0,0,covered.width,covered.height);
+        soft.globalAlpha=1;
       };
       render();
       sharp.replaceChildren(movie?frame:node.cloneNode(true));
       feature.append(covered);
-      stopVideo=()=>covered.remove();
+      let fade;
+      if(duration){
+        fade=setInterval(()=>{
+          render();
+          if(performance.now()-start>=duration)clearInterval(fade);
+        },50);
+      }
+      stopVideo=()=>{clearInterval(fade);covered.remove()};
       if(!movie)return;
       // Bound SVG repaints and freeze both views together during a drag.
       let last=-1;
@@ -490,7 +512,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         if(document.hidden||node.paused||node.currentTime===last||opening||sheet.getBoundingClientRect().top!==0)return;
         last=node.currentTime;render();
       },100);
-      stopVideo=()=>{clearInterval(timer);covered.remove()};
+      stopVideo=()=>{clearInterval(timer);clearInterval(fade);covered.remove()};
     };
     mirror();
     reveal.append(wall,copy);
