@@ -209,7 +209,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     if(previous?.tagName==='VIDEO'){
       previous.pause();
       outgoing=null;
-      if(node&&previous.readyState>=2&&!reduced.matches){
+      if(!locked()&&node&&previous.readyState>=2&&!reduced.matches){
         const still=document.createElement('canvas');
         still.width=still.height=320;
         const w=previous.videoWidth,h=previous.videoHeight,a=Math.min(w,h);
@@ -221,9 +221,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     feature.setAttribute('aria-label',item?'Open '+item.displayName:'Photos');
     feature.classList.toggle('clip',item?.type==='video');
     feature.replaceChildren(...(node?[node]:[]));
-    mirror?.();
+    mirror?.(true);
     playback();
-    if(!node||reduced.matches)return;
+    if(!node||locked()||reduced.matches)return;
     // Keep the outgoing pixels until the new, decoded frame covers them.
     for(const box of [feature,stage.querySelector('.glass-feature')]){
       if(!box)continue;
@@ -446,6 +446,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const wall=document.createElement('div');
     wall.className='glass-wall';
     const copy=home.cloneNode(true);
+    copy.querySelector('#feature').replaceChildren();
     copy.removeAttribute('id');copy.classList.add('glass-launcher');
     copy.querySelector('#feature').classList.add('glass-feature');
     copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
@@ -453,34 +454,65 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     // The launcher owns the only playback element. Mirror its decoded
     // pixels below the rim without creating a second video or stream.
     const sharp=copy.querySelector('.glass-feature');
-    let stopVideo=()=>{};
-    mirror=()=>{
+    let stopVideo=()=>{},lastSurface;
+    mirror=(transition=false)=>{
+      const prior=lastSurface;
       stopVideo();
+      lastSurface=null;
       sharp.classList.toggle('clip',feature.classList.contains('clip'));
       const node=currentFrameNode();
       if(!node){sharp.replaceChildren();return}
-      if(node.tagName!=='VIDEO'){sharp.replaceChildren(node.cloneNode(true));return}
+      // Keep accelerated image/video layers out of the SVG filter. Feed
+      // Satin a soft raster even on a frame where WebKit skips the filter.
+      const movie=node.tagName==='VIDEO';
       const frame=document.createElement('canvas'),covered=document.createElement('canvas');
       covered.className='coveredStill';
-      const side=Math.min(360,node.videoWidth||360,node.videoHeight||360);
-      frame.width=frame.height=covered.width=covered.height=side;
-      sharp.replaceChildren(frame);feature.append(covered);
+      const side=Math.min(360,node.videoWidth||node.naturalWidth||360,node.videoHeight||node.naturalHeight||360);
+      frame.width=frame.height=side;
+      const size=feature.clientWidth||160;
+      covered.width=Math.max(1,Math.round(size/4));
+      covered.height=Math.max(1,Math.round(size/22));
+      const ctx=frame.getContext('2d',{willReadFrequently:true});
+      const soft=covered.getContext('2d',{willReadFrequently:true});
+      soft.imageSmoothingQuality='high';
+      lastSurface=covered;
+      const start=performance.now();
+      const duration=transition&&!reduced.matches?(prior?320:460):0;
+      const base=getComputedStyle(root).getPropertyValue('--wall-base');
       const render=()=>{
-        const w=node.videoWidth,h=node.videoHeight,size=Math.min(w,h);
-        if(!size||node.readyState<2)return;
-        const ctx=frame.getContext('2d');
-        ctx.drawImage(node,(w-size)/2,(h-size)/2,size,size,0,0,side,side);
-        covered.getContext('2d').drawImage(frame,0,0);
+        const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
+        if(!a||movie&&node.readyState<2)return;
+        ctx.drawImage(node,(w-a)/2,(h-a)/2,a,a,0,0,side,side);
+        // Blend in the tiny bitmap. Animating the element itself promotes
+        // a separate layer that can bypass the parent filter on Safari.
+        const progress=duration?Math.min(1,(performance.now()-start)/duration):1;
+        if(progress<1){
+          if(prior)soft.drawImage(prior,0,0,covered.width,covered.height);
+          else{soft.fillStyle=base;soft.fillRect(0,0,covered.width,covered.height)}
+          soft.globalAlpha=progress*(2-progress);
+        }
+        soft.drawImage(frame,0,0,covered.width,covered.height);
+        soft.globalAlpha=1;
       };
       render();
-      // Bound SVG repaints on high-DPI phones. Keep the current frame
-      // stable while the sheet is being moved.
+      sharp.replaceChildren(movie?frame:node.cloneNode(true));
+      feature.append(covered);
+      let fade;
+      if(duration){
+        fade=setInterval(()=>{
+          render();
+          if(performance.now()-start>=duration)clearInterval(fade);
+        },50);
+      }
+      stopVideo=()=>{clearInterval(fade);covered.remove()};
+      if(!movie)return;
+      // Bound SVG repaints and freeze both views together during a drag.
       let last=-1;
       const timer=setInterval(()=>{
         if(document.hidden||node.paused||node.currentTime===last||opening||sheet.getBoundingClientRect().top!==0)return;
         last=node.currentTime;render();
       },100);
-      stopVideo=()=>{clearInterval(timer);covered.remove()};
+      stopVideo=()=>{clearInterval(timer);clearInterval(fade);covered.remove()};
     };
     mirror();
     reveal.append(wall,copy);
