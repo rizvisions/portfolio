@@ -5,10 +5,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   document.body.className='pocket-mode';
   const root=document.querySelector('#os');
   root.classList.add('pocket');
-  root.innerHTML=`<div id="stage"><div id="pocketClip"><div id="pocketField"><div id="pocketOptic"><div id="wall" aria-hidden="true"></div><main id="launcher"><div class="p-stack">
+  root.innerHTML=`<div id="stage"><div id="wall" aria-hidden="true"></div><main id="launcher"><div class="p-stack">
     <div class="widgets"><button class="p-clock" data-go="calendar"><span><i></i> Local</span><strong></strong><small></small></button><button id="feature" aria-label="Desktop picks"></button></div>
     <div class="p-icons"></div></div>
-    <nav class="p-dock" aria-label="Dock"></nav></main></div></div></div></div>
+    <nav class="p-dock" aria-label="Dock"></nav></main><div id="pocketClip"><div id="pocketField"><div id="pocketOptic"></div></div></div></div>
     <section id="pane" hidden><header><button id="p-back"></button><strong></strong></header><div class="window-body"></div><button id="grab" aria-label="Go to home screen"></button></section>`;
   const q=s=>root.querySelector(s), home=q('#launcher'), pane=q('#pane'), body=q('.window-body');
   // Never detach or reparent a live iframe: either operation reloads its document.
@@ -119,8 +119,14 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     tick();
     const duplicate=root.querySelector('.glass-launcher .p-clock');
     if(duplicate){
-      duplicate.querySelector('strong').innerHTML=q('.p-clock strong').innerHTML;
-      duplicate.querySelector('small').textContent=q('.p-clock small').textContent;
+      for(const part of ['strong','small']){
+        const target=duplicate.querySelector(part),source=home.querySelector('.p-clock '+part);
+        if(target.innerHTML!==source.innerHTML)target.innerHTML=source.innerHTML;
+      }
+      for(const part of ['small','b']){
+        const target=root.querySelector('.glass-launcher .p-date '+part),source=home.querySelector('.p-date '+part);
+        if(target.textContent!==source.textContent)target.textContent=source.textContent;
+      }
     }
   },15000);
   const themes={grid:['Light','#f6f6f5'],dark:['Dark','#0f1012'],maroon:['Maroon','#3d101c'],forest:['Forest','#0e3023']};
@@ -225,17 +231,14 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     playback();
     if(!node||locked()||reduced.matches)return;
     // Keep the outgoing pixels until the new, decoded frame covers them.
-    for(const box of [feature,stage.querySelector('.glass-feature')]){
-      if(!box)continue;
-      if(first)box.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
-      else if(outgoing){
-        const old=outgoing.cloneNode(true);
-        if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
-        old.className='departing';old.setAttribute('aria-hidden','true');
-        box.append(old);
-        const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
-        fade.finished.then(()=>old.remove(),()=>old.remove());
-      }
+    if(first)feature.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
+    else if(outgoing){
+      const old=outgoing.cloneNode(true);
+      if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
+      old.className='departing';old.setAttribute('aria-hidden','true');
+      feature.append(old);
+      const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
+      fade.finished.then(()=>old.remove(),()=>old.remove());
     }
   }
   function loadFrame(item){
@@ -260,7 +263,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
             if(movie)el.onloadeddata=end(resolve);else el.onload=end(resolve);
             if(reuse){
               if(el.complete)end(el.naturalWidth?resolve:reject)();
-            }else el.src=movie?src+'#t=0.1':src;
+            }else el.src=src;
           });
           el.onerror=el.onload=el.onloadeddata=null;
           if(!movie)await el.decode();
@@ -285,8 +288,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         const frame=await loadFrame(item);
         if(key!==ticket||swiping)return;
         if(!frame)continue;
-        if(locked())await lock.parentElement?.waitForRest();
-        if(key!==ticket||swiping||shown&&!manual&&(!autoPicks()||page||document.hidden))return;
+        if(shown&&!manual&&(!autoPicks()||page||document.hidden))return;
         select(item,frame);
         return;
       }
@@ -312,7 +314,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   dateLabel();setInterval(()=>{
     dateLabel();
     const duplicate=root.querySelector('.glass-launcher .dateCard');
-    if(duplicate)duplicate.innerHTML=dateCard.innerHTML;
+    if(duplicate&&duplicate.innerHTML!==dateCard.innerHTML)duplicate.innerHTML=dateCard.innerHTML;
   },60000);
   function stack(button){
     let start,next,front,dir,suppress=false,owner;
@@ -341,7 +343,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
           const video=item.type==='video'&&!item.poster;
           next=document.createElement(video?'video':'img');
           if(video){next.muted=true;next.playsInline=true;next.preload='auto'}
-          next.src=video?item.src+'#t=0.1':item.poster||item.src;
+          next.src=video?item.src:item.poster||item.src;
         }
         next.classList.add('incoming');button.append(next);
       }
@@ -430,8 +432,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   }
   let origin,photoRect,zoom=1,messages;
   const positions=new Map();
-  // Filter the original home screen. Only the exposed part below the rim
-  // needs a sharp copy. Never include app panes or the persistent player.
+  // The real home screen stays mounted below the moving rim. Only the
+  // stationary controls go through the full-screen SVG filter.
   const pocketClip=q('#pocketClip');
   function livePane(sheet){
     if(!calibrate||!document.getElementById('satin-field')||
@@ -439,130 +441,124 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         !CSS.supports('clip-path','inset(0 round 1px)')||
         artwork.some(img=>!img.naturalWidth))return;
     calibrate();
-    const reveal=document.createElement('div');
-    reveal.className='pocketReveal';
-    reveal.inert=true;
-    reveal.setAttribute('aria-hidden','true');
-    const wall=document.createElement('div');
-    wall.className='glass-wall';
-    const copy=home.cloneNode(true);
-    copy.querySelector('#feature').replaceChildren();
+    const optic=q('#pocketOptic'),field=q('#pocketField'),wall=q('#wall');
+    // Do not even clone the media subtree. Cloning a video can initiate
+    // a second request and promoting it can invalidate the whole SVG.
+    function controls(el){
+      const copy=el.cloneNode(false);
+      if(el!==feature)for(const child of el.childNodes)copy.append(controls(child));
+      return copy;
+    }
+    const copy=controls(home);
     copy.removeAttribute('id');copy.classList.add('glass-launcher');
-    copy.querySelector('#feature').classList.add('glass-feature');
+    copy.inert=true;copy.setAttribute('aria-hidden','true');
+    copy.querySelector('#feature').className='glass-feature';
     copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
     copy.querySelectorAll('[data-go]').forEach(el=>el.removeAttribute('data-go'));
-    // The launcher owns the only playback element. Mirror its decoded
-    // pixels below the rim without creating a second video or stream.
-    const sharp=copy.querySelector('.glass-feature');
-    const optic=q('#pocketOptic');
+    const backdrop=document.createElement('div');
+    backdrop.className='glass-wall';
+    stage.prepend(backdrop);
+    optic.append(wall,copy);
     stage.classList.add('livePocket');
-    let stopVideo=()=>{},lastSurface;
-    mirror=(transition=false)=>{
-      const prior=lastSurface;
-      stopVideo();
-      lastSurface=null;
-      sharp.classList.toggle('clip',feature.classList.contains('clip'));
-      const node=currentFrameNode();
-      if(!node){sharp.replaceChildren();return}
-      // Keep accelerated image/video layers out of the SVG filter. Feed
-      // Satin a soft raster even on a frame where WebKit skips the filter.
-      const movie=node.tagName==='VIDEO';
-      const frame=document.createElement('canvas'),covered=document.createElement('canvas');
-      const side=Math.min(360,node.videoWidth||node.naturalWidth||360,node.videoHeight||node.naturalHeight||360);
-      frame.width=frame.height=side;
-      // WebKit can repaint just the changed canvas bounds, truncating
-      // the parent Satin blur there. Include the full filter support
-      // (3 sigma plus displacement) on every side, even on video frames.
-      const field=document.createElement('canvas');
-      field.className='widgetField';
-      // Paint alongside the launcher. A button or scroll container can
-      // restrict WebKit's repaint to the control even with visible overflow.
-      optic.append(field);
-      const paint=field.getContext('2d',{willReadFrequently:true});
-      const size=feature.clientWidth||160;
-      covered.width=Math.max(1,Math.round(size/4));
-      covered.height=Math.max(1,Math.round(size/22));
-      const ctx=frame.getContext('2d',{willReadFrequently:true});
-      const soft=covered.getContext('2d',{willReadFrequently:true});
-      soft.imageSmoothingQuality='high';
-      lastSurface=covered;
-      const start=performance.now();
-      const duration=transition&&!reduced.matches?(prior?320:460):0;
-      const base=getComputedStyle(root).getPropertyValue('--wall-base');
-      const tile=document.createElement('canvas');
-      const draw=tile.getContext('2d',{willReadFrequently:true});
-      let path,rect;
-      function layoutField(){
-        // The field extends past the button. Draw the rounded tile inside
-        // the transparent guard area so only its source pixels are clipped.
-        const w=feature.clientWidth,h=feature.clientHeight;
-        if(!w||!h){path=null;return}
-        const box=feature.getBoundingClientRect(),base=optic.getBoundingClientRect();
-        field.style.left=(box.left-base.left-24)+'px';
-        field.style.top=(box.top-base.top-72)+'px';
-        field.width=tile.width=w+48;field.height=tile.height=h+144;
-        path=new Path2D();
-        path.roundRect(24,72,w,h,.22*Math.min(w,h));
+
+    // Keep all changing pixels outside the SVG resource. Compress Y
+    // before the native blur and restore it afterwards for Satin's
+    // 3.16 x 17.17px spread. No full-screen filter or pixel readback
+    // is required on a decoded video frame.
+    const surfaceTile=document.createElement('div');
+    surfaceTile.className='widgetField';
+    const canvas=document.createElement('canvas');
+    surfaceTile.append(canvas);
+    const ctx=canvas.getContext('2d');
+    const source=document.createElement('canvas');
+    const raster=source.getContext('2d',{willReadFrequently:true});
+    let node,frameId,fadeId,prior,start,duration,rect,grooves;
+    function layoutField(){
+      const w=feature.clientWidth,h=feature.clientHeight;
+      if(!w||!h){rect=null;surfaceTile.hidden=true;return}
+      const box=feature.getBoundingClientRect(),base=field.getBoundingClientRect();
+      const x=box.left-base.left,y=box.top-base.top;
+      const width=w+48,height=h+144;
+      Object.assign(surfaceTile.style,{left:x-24+'px',top:y-72+'px',width:width+'px',height:height+'px'});
+      if(!rect||rect[2]!==w||rect[3]!==h){
+        canvas.width=width;
+        canvas.height=Math.round(height*3.16/17.17);
+        canvas.style.transform='scaleY('+height/canvas.height+')';
+        ctx.setTransform(1,0,0,canvas.height/height,0,0);
+        ctx.imageSmoothingQuality='high';
+        ctx.beginPath();ctx.roundRect(24,72,w,h,.22*Math.min(w,h));ctx.clip();
         rect=[24,72,w,h];
-        publish();
       }
-      function publish(){
-        if(!path)return;
-        draw.clearRect(0,0,tile.width,tile.height);
-        draw.save();
-        draw.clip(path);
-        draw.drawImage(covered,...rect);
-        draw.restore();
-        // One full padded write, including all transparent pixels. A
-        // clipped draw into a visible canvas can invalidate just the tile.
-        paint.globalCompositeOperation='copy';
-        paint.drawImage(tile,0,0);
+      const light=document.getElementById('shine').getAttribute('href');
+      if(light!==grooves){
+        grooves=light;
+        surfaceTile.style.setProperty('--light','url("'+light+'")');
       }
-      const bounds=new ResizeObserver(layoutField);
-      bounds.observe(feature);bounds.observe(stage);
-      layoutField();
-      const render=()=>{
-        const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
-        if(!a||movie&&node.readyState<2)return;
-        ctx.drawImage(node,(w-a)/2,(h-a)/2,a,a,0,0,side,side);
-        // Blend in the tiny bitmap. Animating the element itself promotes
-        // a separate layer that can bypass the parent filter on Safari.
-        const progress=duration?Math.min(1,(performance.now()-start)/duration):1;
-        if(progress<1){
-          if(prior)soft.drawImage(prior,0,0,covered.width,covered.height);
-          else{soft.fillStyle=base;soft.fillRect(0,0,covered.width,covered.height)}
-          soft.globalAlpha=progress*(2-progress);
-        }
-        soft.drawImage(frame,0,0,covered.width,covered.height);
-        soft.globalAlpha=1;
-        publish();
-      };
+      surfaceTile.style.setProperty('--size',base.width+'px '+base.height+'px');
+      surfaceTile.style.setProperty('--offset',-x+'px '+ -y+'px');
+      surfaceTile.hidden=false;
       render();
-      sharp.replaceChildren(movie?frame:node.cloneNode(true));
-      let fade;
-      if(duration){
-        fade=setInterval(()=>{
-          render();
-          if(performance.now()-start>=duration)clearInterval(fade);
-        },50);
+    }
+    function render(){
+      if(!node||!rect)return;
+      const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
+      if(!a||node.tagName==='VIDEO'&&node.readyState<2)return;
+      // Rasterize the crop into a square before compressing it. WebKit
+      // can apply the destination scale twice to a directly drawn SVG.
+      if(node.tagName==='VIDEO'||!source.width){
+        const side=Math.min(360,a);
+        if(source.width!==side)source.width=source.height=side;
+        const scale=side/a;
+        raster.drawImage(node,(side-w*scale)/2,(side-h*scale)/2,w*scale,h*scale);
       }
-      let timer;
-      stopVideo=()=>{clearInterval(timer);clearInterval(fade);bounds.disconnect();field.remove()};
-      if(!movie)return;
-      // Bound SVG repaints and freeze both views together during a drag.
+      const t=duration?Math.min(1,(performance.now()-start)/duration):1;
+      ctx.clearRect(...rect);
+      if(t<1){
+        if(prior)ctx.drawImage(prior,0,0,rect[2]+48,rect[3]+144);
+        ctx.globalAlpha=t*(2-t);
+        if(!fadeId)fadeId=requestAnimationFrame(()=>{fadeId=null;render()});
+      }else prior=null;
+      ctx.drawImage(source,...rect);
+      ctx.globalAlpha=1;
+    }
+    function stopVideo(){
+      cancelAnimationFrame(frameId);cancelAnimationFrame(fadeId);
+      frameId=fadeId=null;
+    }
+    mirror=(transition=false)=>{
+      stopVideo();
+      const next=currentFrameNode();
+      duration=transition&&!reduced.matches?(node?320:460):0;
+      prior=null;
+      if(duration&&node&&next&&rect){
+        prior=document.createElement('canvas');
+        prior.width=canvas.width;prior.height=canvas.height;
+        prior.getContext('2d').drawImage(canvas,0,0);
+      }
+      node=next;source.width=0;
+      if(!node){surfaceTile.remove();return}
+      if(!surfaceTile.isConnected)field.append(surfaceTile);
+      start=performance.now();
+      layoutField();
+      if(node.tagName!=='VIDEO')return;
+      // WebKit may stop delivering video-frame callbacks while an opaque
+      // layer covers the player. Sample the same playback clock on each
+      // display tick regardless of where the user is holding the rim.
       let last=-1;
-      timer=setInterval(()=>{
-        if(document.hidden||node.paused||node.currentTime===last||opening||sheet.getBoundingClientRect().top!==0)return;
-        last=node.currentTime;render();
-      },100);
+      function present(){
+        if(next!==node)return;
+        frameId=requestAnimationFrame(present);
+        if(document.hidden||fadeId||node.readyState<2||node.currentTime===last)return;
+        last=node.currentTime;
+        render();
+      }
+      frameId=requestAnimationFrame(present);
     };
     mirror();
-    reveal.append(wall,copy);
-    stage.append(reveal);
     const sync=()=>{copy.scrollTop=home.scrollTop;copy.scrollLeft=home.scrollLeft};
     sync();
-    const resize=new ResizeObserver(()=>{calibrate();sync()});
-    resize.observe(stage);
+    const resize=new ResizeObserver(()=>{calibrate();sync();if(node)layoutField()});
+    resize.observe(stage);resize.observe(feature);
     // Give the SVG filter a paint behind the startup film before fading it.
     // A slow first raster must not consume the entire crossfade.
     const surface=sheet.parentElement;
@@ -576,7 +572,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     sheet.classList.add('livePocket');
     return ()=>{
-      stopVideo();mirror=null;resize.disconnect();reveal.remove();
+      stopVideo();node=null;mirror=null;resize.disconnect();
+      surfaceTile.remove();copy.remove();backdrop.replaceWith(wall);
       stage.classList.remove('livePocket');sheet.classList.remove('livePocket');
     };
   }

@@ -622,7 +622,7 @@ test('lock resists taps with a saved layout and missing icon files',async({page}
   await expect(final).toBeVisible();
   expect(await dockPink(final)).toBeGreaterThan(45);
   await expect(page.locator('#lock .glassFilm')).toHaveCSS('opacity','1');
-  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('.glass-launcher')).toHaveCount(0);
   await unlock(page);
 });
 
@@ -739,7 +739,7 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await expect(lock).toBeVisible({timeout:10000});
   await expect(optic).toHaveCSS('filter',/satin-field/);
   await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
-  await expect(page.locator('.pocketReveal')).toHaveJSProperty('inert',true);
+  await expect(page.locator('.glass-launcher')).toHaveJSProperty('inert',true);
   await expect(page.locator('#launcher')).toHaveCount(1);
   // Change only the real home screen after the cached first frame has finished.
   await page.locator('#wall').evaluate(w=>{
@@ -774,11 +774,11 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await expect(boundary).toHaveCSS('overflow','hidden');
   expect(Math.abs((await optic.boundingBox()).y)).toBeLessThan(1);
   const dock=await page.locator('#launcher .p-dock').boundingBox();
-  const exposed=await page.locator('.pocketReveal .p-dock').boundingBox();
+  const exposed=await page.locator('.glass-launcher .p-dock').boundingBox();
   for(const key of ['x','y','width','height'])expect(exposed[key]).toBeCloseTo(dock[key],0);
   await page.mouse.move(195,840);await page.mouse.up();
   await unlock(page);
-  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('.glass-launcher')).toHaveCount(0);
   await expect(optic).toHaveCSS('filter','none');
   await page.locator('#launcher [data-go=settings]').click();
   await page.evaluate(()=>{
@@ -810,9 +810,9 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await page.evaluate(()=>window.returnTracks.forEach(a=>a.play()));
   await lock.evaluate(n=>n.parentElement.waitForRest());
   await expect(lock.locator('.wakeShade')).toHaveCount(0);
-  await expect(page.locator('.pocketReveal')).toHaveCount(1);
+  await expect(page.locator('.glass-launcher')).toHaveCount(1);
   await unlock(page);
-  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('.glass-launcher')).toHaveCount(0);
 });
 
 test('Rise glass softens the entire dock on load and relock until the rim passes it',async({page})=>{
@@ -820,7 +820,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
   await installDeterministicMedia(page);
   await page.goto('/');
   const dock=page.locator('#launcher .p-dock');
-  const backdrop=()=>dock.evaluate(el=>{
+  const backdrop=(layer=dock)=>layer.evaluate(el=>{
     const css=getComputedStyle(el);
     return css.backdropFilter||css.webkitBackdropFilter;
   });
@@ -844,7 +844,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
     await lock.evaluate(el=>el.parentElement.waitForRest());
     await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
     if(pass==='relock')expect(Math.abs(await page.evaluate(()=>window.firstRim))).toBeLessThan(1);
-    expect(await backdrop()).toBe('none');
+    expect(await backdrop(page.locator('#pocketOptic .p-dock'))).toBe('none');
     // Hold the sheet still. Compare the same screen pixels above and below
     // the moving edge, excluding the handle and the dock's own border.
     await page.mouse.move(195,740);await page.mouse.down();
@@ -901,13 +901,13 @@ test('Rise glass accepts a late photo on both sides without a baked-in cover',as
   await page.waitForTimeout(900);
   release();
   await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open Older Landscape Photo');
-  for(const selector of ['#feature','.pocketReveal .glass-feature']){
-    await expect(page.locator(selector+' img')).toHaveJSProperty('naturalWidth',200);
-  }
+  await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',200);
+  await expect(page.locator('#pocketOptic .glass-feature')).toBeEmpty();
+  await expect(page.locator('.widgetField canvas')).toBeVisible();
   // A sharp horizontal cut can pass a center-only blur check. Inspect
   // the actual bottom edge, and ensure the repaint extends past the tile.
   const tile=await page.locator('#feature').boundingBox();
-  const field=await page.locator('#pocketOptic > .widgetField').boundingBox();
+  const field=await page.locator('#pocketField > .widgetField').boundingBox();
   expect(field.y).toBeLessThan(tile.y-55);
   expect(field.y+field.height).toBeGreaterThan(tile.y+tile.height+55);
   const edge=async()=>{
@@ -986,9 +986,9 @@ test('Rise glass follows published picks, rotation preference and deletion witho
   await page.goto('/');
   const samePick=async id=>{
     await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open '+id);
-    for(const box of ['#feature','.glass-feature']){
-      await expect(page.locator(box+' img:not(.departing)')).toHaveAttribute('src',new RegExp('/'+id+'.jpg$'));
-    }
+    await expect(page.locator('#feature img:not(.departing)')).toHaveAttribute('src',new RegExp('/'+id+'.jpg$'));
+    await expect(page.locator('#pocketField > .widgetField canvas')).toBeVisible();
+    await expect(page.locator('#pocketOptic .glass-feature')).toBeEmpty();
   };
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0');
   await samePick('first');
@@ -1010,25 +1010,94 @@ test('Rise glass follows published picks, rotation preference and deletion witho
   await expect(page.locator('#feature img')).toHaveCount(0);
 });
 
-test('Rise glass keeps one playing video across the rim, unlock and relock',async({page,browserName})=>{
-  // Chromium has the bundled VP8 decoder on the Linux runner.
-  test.skip(browserName!=='chromium','WebKit on Linux has no bundled VP8 decoder');
+async function installMovingPick(page,mp4){
+  // Alternating red and blue, generated solely for playback verification.
+  const bytes=Buffer.from(mp4?'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAmfbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAPoAAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAACMp0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAGAAAABgAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAD6AAAAAAAABAAAAAAhCbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAwAAADAABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAAH7W1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAB61zdGJsAAAAuXN0c2QAAAAAAAAAAQAAAKlhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAGAAYABIAAAASAAAAAAAAAABFUxhdmM2MS4xOS4xMDEgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAL2F2Y0MBQsAK/+EAF2dCwArZBjbARAAAAwAEAAADAMA8SJkgAQAFaMuDyyAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAALWQAAAAAAAAAYc3R0cwAAAAAAAAABAAABgAAAAgAAAACQc3RzcwAAAAAAAAAgAAAAAQAAAA0AAAAZAAAAJQAAADEAAAA9AAAASQAAAFUAAABhAAAAbQAAAHkAAACFAAAAkQAAAJ0AAACpAAAAtQAAAMEAAADNAAAA2QAAAOUAAADxAAAA/QAAAQkAAAEVAAABIQAAAS0AAAE5AAABRQAAAVEAAAFdAAABaQAAAXUAAAAcc3RzYwAAAAAAAAABAAAAAQAAAYAAAAABAAAGFHN0c3oAAAAAAAAAAAAAAYAAAAKmAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAzAAAACgAAAAsAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAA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C0jHAAFXKOAAIYMnJycnJ1111111111111111111111111111114AAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AzwSwAAAAGQZtgM8EsAAAAL2WIhA/xGKAAJvscAARwY4AAq5ScnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgAAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AvwSwAAAAGQZtgK8EsAAAAL2WIggP8RigAC0jHAAFXKOAAIYMnJycnJ1111111111111111111111111111114AAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AzwSwAAAAGQZtgM8EsAAAAL2WIhA/xGKAAJvscAARwY4AAq5ScnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgAAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AvwSwAAAAGQZtgK8EsAAAAL2WIggP8RigAC0jHAAFXKOAAIYMnJycnJ1111111111111111111111111111114AAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AzwSwAAAAGQZtgM8EsAAAAL2WIhA/xGKAAJvscAARwY4AAq5ScnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXgAAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AvwSwAAAAGQZtgK8EsAAAAL2WIggP8RigAC0jHAAFXKOAAIYMnJycnJ1111111111111111111111111111114AAAABkGaOBnglgAAAAdBmlQGeCWAAAAABkGaYDPBLAAAAAZBmoAzwSwAAAAGQZqgM8EsAAAABkGawDPBLAAAAAZBmuAzwSwAAAAGQZsAM8EsAAAABkGbIDPBLAAAAAZBm0AvwSwAAAAGQZtgK8Es':'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggLj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAn0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIjRtHI3MKcqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIjRtHI3MKcqxnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QTrngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAMgAsQEAARAQABgAGFgv9AAIcACjlYEBkACxAQABEBAAGAAYWC/0AAhwAKOVgQJYALEBAAEQEAAYABhYL/QACHAAo5WBAyAAsQEAARAQABgAGFgv9AAIcACjvYED6IDQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIIQg9AP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjlYEEsACxAQABEBAAGAAYWC/0AAhwAKOVgQV4ALEBAAEQEAAYABhYL/QACHAAo5WBBkAAsQEAARAQABgAGFgv9AAIcACjlYEHCACxAQABEBAAGAAYWC/0AAhwABxTu2uju4+zgQC3iveBAfGCAaPwgQO7kLOCA+i3iveBAfGCAaPwgZ8=','base64');
+  await page.route('**/moving.*',route=>{
+    const range=route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+    const start=range?Number(range[1]):0;
+    const end=Math.min(bytes.length-1,Number(range?.[2]||bytes.length-1));
+    const headers={'accept-ranges':'bytes','access-control-allow-origin':'*'};
+    if(range)headers['content-range']='bytes '+start+'-'+end+'/'+bytes.length;
+    return route.fulfill({body:bytes.subarray(start,end+1),status:range?206:200,headers,contentType:mp4?'video/mp4':'video/webm'});
+  });
+}
+
+test('Rise glass keeps the grid and dock painted across photo, two movies, a minute change and wraparound',async({page,browserName},info)=>{
+  test.setTimeout(55000);
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.clock.setFixedTime(new Date(2026,11,17,0,59,55));
+  const mp4=browserName==='webkit',ext=mp4?'mp4':'webm';
+  await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
+    {id:'photo-old',storage_path:'photo-old.jpg',display_name:'Photo',media_type:'image'},
+    {id:'video-landscape',storage_path:'first/moving.'+ext,display_name:'First movie',media_type:'video'},
+    {id:'video-new',storage_path:'second/moving.'+ext,display_name:'Second movie',media_type:'video'}
+  ]}));
+  await installMovingPick(page,mp4);
+  await page.goto('/');
+  const widget=page.locator('#feature');
+  await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
+  await expect(widget).toHaveAttribute('aria-label','Open Photo');
+  await page.mouse.click(150,550);
+  await page.locator('#lock').evaluate(el=>el.parentElement.waitForRest());
+  const regions=await Promise.all(['.p-icons','.p-dock'].map(id=>page.locator('#launcher '+id).boundingBox()));
+  async function visible(name){
+    const shot=await page.screenshot({scale:'css'});
+    if(name)await info.attach(name,{body:shot,contentType:'image/png'});
+    const coverage=await page.evaluate(async({data,regions})=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const canvas=document.createElement('canvas');canvas.width=390;canvas.height=844;
+      const ctx=canvas.getContext('2d');ctx.drawImage(img,0,0);
+      return regions.map(({x,y,width,height})=>{
+        const p=ctx.getImageData(x,y,width,height).data;
+        let colored=0;
+        for(let i=0;i<p.length;i+=4){
+          if(Math.max(p[i],p[i+1],p[i+2])-Math.min(p[i],p[i+1],p[i+2])>45)colored++;
+        }
+        return colored;
+      });
+    },{data:shot.toString('base64'),regions});
+    for(const count of coverage)expect(count,JSON.stringify(coverage)).toBeGreaterThan(1000);
+  }
+  await visible('initial');
+  // Keep the real 12-second cadence and sample the whole screen, including
+  // frames immediately after each swap. DOM geometry alone missed blank pixels.
+  for(const name of ['First movie','Second movie','Photo']){
+    await expect(widget).toHaveAttribute('aria-label','Open '+name,{timeout:16000});
+    await visible('arrival '+name);
+    if(name==='First movie'){
+      await page.clock.setFixedTime(new Date(2026,11,17,1,0,0));
+      await expect(page.locator('#lock time')).toHaveAttribute('aria-label','1:00');
+    }
+    if(name!=='Photo')await expect(widget.locator('video')).toHaveJSProperty('paused',false);
+    for(let n=0;n<4;n++){
+      await page.waitForTimeout(240);
+      await visible(n===3?'settled '+name:null);
+    }
+  }
+  await expect(page.locator('#stage video')).toHaveCount(0);
+  await expect(widget.locator('img')).toBeVisible();
+  await unlock(page);
+});
+
+test('Rise glass keeps one playing video across the rim, unlock and relock',async({page,browserName},info)=>{
+  const mp4=browserName==='webkit';
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
-    {id:'video-new',storage_path:'moving.webm',display_name:'Moving pick',media_type:'video'}
+    {id:'video-new',storage_path:mp4?'moving.mp4':'moving.webm',display_name:'Moving pick',media_type:'video'}
   ]}));
-  // Two seconds of red and blue, generated solely for playback verification.
-  const bytes=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggLj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAn0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIjRtHI3MKcqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIjRtHI3MKcqxnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QTrngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAMgAsQEAARAQABgAGFgv9AAIcACjlYEBkACxAQABEBAAGAAYWC/0AAhwAKOVgQJYALEBAAEQEAAYABhYL/QACHAAo5WBAyAAsQEAARAQABgAGFgv9AAIcACjvYED6IDQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIIQg9AP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjlYEEsACxAQABEBAAGAAYWC/0AAhwAKOVgQV4ALEBAAEQEAAYABhYL/QACHAAo5WBBkAAsQEAARAQABgAGFgv9AAIcACjlYEHCACxAQABEBAAGAAYWC/0AAhwABxTu2uju4+zgQC3iveBAfGCAaPwgQO7kLOCA+i3iveBAfGCAaPwgZ8=','base64');
-  await page.route('**/moving.webm*',route=>route.fulfill({body:bytes,contentType:'video/webm'}));
+  await installMovingPick(page,mp4);
   await page.goto('/');
   const video=page.locator('#feature video');
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
   await expect(video).toHaveJSProperty('paused',false);
   await expect(page.locator('.glass-feature video')).toHaveCount(0);
-  await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
-  await expect(video).toHaveCSS('display','none');
-  await expect(page.locator('#pocketOptic > .widgetField')).toBeVisible();
+  await expect(page.locator('#pocketOptic video,#pocketOptic canvas')).toHaveCount(0);
+  await expect(page.locator('#launcher video')).toHaveCount(1);
+  await expect(video).toBeVisible();
+  await expect(page.locator('#pocketField > .widgetField')).toBeVisible();
   const rect=await page.locator('#feature').boundingBox();
   // Verify playback reaches the screen through Satin, including after
   // the first decoded frame. A running but invisible player must fail.
@@ -1045,10 +1114,39 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
       return Math.sign(r-b)*(outerR-outerB)>16?r-b:0;
     },shot.toString('base64'));
     if(Math.abs(delta)>65)colors.add(Math.sign(delta));
+    if(colors.size!==2)console.log('Playback sample',await video.evaluate(v=>[v.currentTime,v.readyState,v.paused,v.error?.code]),delta);
     return colors.size;
   },{timeout:8000,intervals:[160,230,310]}).toBe(2);
+  // Hold the rim halfway across the movie. Inspect the visible pixels
+  // on BOTH sides while the pointer stays down.
   await video.evaluate(el=>{window.firstPlayer=el});
-  await unlock(page);
+  await page.mouse.move(195,810);await page.mouse.down();
+  const bottom=async()=>page.locator('#pocketClip').evaluate(el=>el.getBoundingClientRect().bottom);
+  const mid=rect.y+rect.height/2;
+  await page.mouse.move(195,810-(await bottom()-mid),{steps:10});
+  await expect.poll(async()=>Math.abs(await bottom()-mid)).toBeLessThan(2);
+  const covered=new Set(),exposed=new Set();
+  await expect.poll(async()=>{
+    const shot=await page.screenshot({scale:'css',clip:{
+      x:Math.round(rect.x+rect.width/2),y:Math.round(mid)-40,width:10,height:80}});
+    const samples=await page.evaluate(async data=>{
+      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+      const ctx=document.createElement('canvas').getContext('2d');
+      ctx.drawImage(img,0,0);
+      return [8,72].map(y=>{
+        const [r,,b]=ctx.getImageData(5,y,1,1).data;
+        return r-b;
+      });
+    },shot.toString('base64'));
+    if(Math.abs(samples[0])>65&&!covered.has(Math.sign(samples[0]))){
+      await info.attach('held-'+Math.sign(samples[0]),{body:await page.screenshot(),contentType:'image/png'});
+      covered.add(Math.sign(samples[0]));
+    }
+    if(Math.abs(samples[1])>65)exposed.add(Math.sign(samples[1]));
+    return [covered.size,exposed.size];
+  },{timeout:6500,intervals:[120,210,330]}).toEqual([2,2]);
+  await page.mouse.up();
+  await expect(page.locator('#lock')).toHaveCount(0);
   await expect(page.locator('.widgetField')).toHaveCount(0);
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
   await page.locator('#launcher [data-go=settings]').click();
@@ -1057,8 +1155,8 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   await expect(page.locator('#lock.livePocket')).toBeVisible();
   await expect(video).toHaveJSProperty('paused',false);
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
-  await expect(video).toHaveCSS('display','none');
-  await expect(page.locator('#pocketOptic > .widgetField')).toBeVisible();
+  await expect(video).toBeVisible();
+  await expect(page.locator('#pocketField > .widgetField')).toBeVisible();
 });
 
 test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
@@ -1074,7 +1172,7 @@ test('Rise glass completes a committed unlock if a secondary animation is cancel
   });
   await unlock(page);
   expect(await page.evaluate(()=>window.droppedTrack)).toBe(true);
-  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('.glass-launcher')).toHaveCount(0);
   await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
 });
 
@@ -1091,7 +1189,7 @@ test('Rise glass keeps fine detail behind Satin from photo arrival through unloc
   await page.goto('/',{waitUntil:'domcontentloaded'});
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
   release();
-  await page.waitForSelector('#pocketOptic > .widgetField');
+  await page.waitForSelector('#pocketField > .widgetField');
   const box=await page.locator('#feature').boundingBox();
   const detail=async()=>{
     const shot=await page.screenshot({clip:{x:Math.round(box.x+box.width*.25),y:Math.round(box.y+box.height*.22),width:64,height:64},scale:'css'});
@@ -1106,7 +1204,7 @@ test('Rise glass keeps fine detail behind Satin from photo arrival through unloc
       return sum/(64*63);
     },shot.toString('base64'));
   };
-  await expect(page.locator('#feature img')).toHaveCSS('display','none');
+  await expect(page.locator('#feature img')).toBeVisible();
   for(let i=0;i<5;i++)expect(await detail()).toBeLessThan(24);
   await unlock(page);
   expect(await detail()).toBeGreaterThan(35);
