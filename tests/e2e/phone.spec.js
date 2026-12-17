@@ -397,7 +397,7 @@ test('Parker keeps the home screen open',async({page,context})=>{
   await tiktok.close();
 });
 
-test('lock keeps featured media still through rotation and cancelled pull',async({page},info)=>{
+test('lock keeps the last decoded photo through failed rotation and cancelled pull',async({page},info)=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.clock.install();
@@ -437,11 +437,10 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(first).toBeVisible();
   await expect(boot.locator('time .frostSource')).toBeVisible();
   expect(await first.evaluate(c=>{
-    // The upper right widget already has a bright hat and dark hoodie
-    // before the launcher script or photo library is available.
+    // Until the published feed responds, leave wallpaper in this slot.
     const ctx=c.getContext('2d');
     const pixel=(x,y)=>ctx.getImageData(x,y,1,1).data[0];
-    if(pixel(282,62)-pixel(313,144)<65)throw Error('Missing first-paint cover');
+    if(Math.abs(pixel(282,100)-pixel(360,550))>15)throw Error('Unexpected startup placeholder');
     window.firstFilm=c;
     window.firstLock=c.closest('#firstPaint');
     window.firstSurface=window.firstLock.parentElement;
@@ -875,7 +874,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
   }
 });
 
-test('Rise glass keeps its cover until unlock even when a different photo arrives late',async({page})=>{
+test('Rise glass accepts a late photo on both sides without a baked-in cover',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   let release;
@@ -896,14 +895,13 @@ test('Rise glass keeps its cover until unlock even when a different photo arrive
   await page.goto('/',{waitUntil:'domcontentloaded'});
   const film=page.locator('#lock.livePocket .glassFilm');
   await expect(film).toHaveCSS('opacity','0',{timeout:10000});
-  const cover=await page.locator('#feature img').getAttribute('src');
-  expect(cover.startsWith('data:image/webp;base64,')).toBe(true);
-  await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',288);
+  await expect(page.locator('#feature, .glass-feature').locator('img,video,canvas')).toHaveCount(0);
+  await expect(page.locator('#feature')).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
   await page.waitForTimeout(900);
   release();
   await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open Older Landscape Photo');
   for(const selector of ['#feature','.pocketReveal .glass-feature']){
-    expect(await page.locator(selector+' img').getAttribute('src')).toBe(cover);
+    await expect(page.locator(selector+' img')).toHaveJSProperty('naturalWidth',200);
   }
   expect(await page.evaluate(()=>window.startupRepaints)).toBe(0);
   await expect(film).toHaveCSS('opacity','0');
@@ -939,4 +937,95 @@ test('Rise glass first cue climbs gradually even after a stalled frame',async({p
     expect(Math.abs(lift+edge)).toBeLessThan(1);
     expect(Math.abs(optic)).toBeLessThan(1);
   }
+});
+
+test('Rise glass follows published picks, rotation preference and deletion without a reload',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.clock.install();
+  let ids=['first','second'];
+  const reply=(route,rows)=>route.fulfill({contentType:'application/json',body:JSON.stringify(rows)});
+  await page.route('**/rest/v1/media_items*',route=>reply(route,ids.map(id=>({
+    id,storage_path:id+'.jpg',media_type:'image',display_name:id,created_at:'2026-01-01'
+  }))));
+  await page.route('**/rest/v1/media_placements*',route=>reply(route,ids.map((id,i)=>({
+    media_id:id,surface:'desktop',sort_order:i+1
+  }))));
+  await page.route('**/storage/v1/object/public/**',route=>route.fulfill({
+    contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="'+
+    (route.request().url().includes('first.jpg')?'red':'green')+'"/></svg>'
+  }));
+  await page.goto('/');
+  const samePick=async id=>{
+    await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open '+id);
+    for(const box of ['#feature','.glass-feature']){
+      await expect(page.locator(box+' img:not(.departing)')).toHaveAttribute('src',new RegExp('/'+id+'.jpg$'));
+    }
+  };
+  await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0');
+  await samePick('first');
+  // Interrupt any idle cue before advancing the test clock.
+  await page.mouse.click(160,500);
+  await page.locator('#lock').evaluate(el=>el.parentElement.waitForRest());
+  await page.clock.fastForward(12100);
+  await samePick('second');
+  await page.evaluate(()=>localStorage.setItem('autoPicks','0'));
+  await page.clock.fastForward(12100);
+  await samePick('second');
+  ids=['first'];
+  await page.clock.fastForward(60000);
+  await samePick('first');
+  ids=[];
+  await page.clock.fastForward(60000);
+  await expect(page.locator('#feature img,.glass-feature img')).toHaveCount(0);
+  await unlock(page);
+  await expect(page.locator('#feature img')).toHaveCount(0);
+});
+
+test('Rise glass keeps one playing video across the rim, unlock and relock',async({page,browserName})=>{
+  // Chromium has the bundled VP8 decoder on the Linux runner.
+  test.skip(browserName!=='chromium','WebKit on Linux has no bundled VP8 decoder');
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
+    {id:'video-new',storage_path:'moving.webm',display_name:'Moving pick',media_type:'video'}
+  ]}));
+  // Two seconds of red and blue, generated solely for playback verification.
+  const bytes=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggLj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAn0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIjRtHI3MKcqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIjRtHI3MKcqxnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QTrngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAMgAsQEAARAQABgAGFgv9AAIcACjlYEBkACxAQABEBAAGAAYWC/0AAhwAKOVgQJYALEBAAEQEAAYABhYL/QACHAAo5WBAyAAsQEAARAQABgAGFgv9AAIcACjvYED6IDQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIIQg9AP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjlYEEsACxAQABEBAAGAAYWC/0AAhwAKOVgQV4ALEBAAEQEAAYABhYL/QACHAAo5WBBkAAsQEAARAQABgAGFgv9AAIcACjlYEHCACxAQABEBAAGAAYWC/0AAhwABxTu2uju4+zgQC3iveBAfGCAaPwgQO7kLOCA+i3iveBAfGCAaPwgZ8=','base64');
+  await page.route('**/moving.webm*',route=>route.fulfill({body:bytes,contentType:'video/webm'}));
+  await page.goto('/');
+  const video=page.locator('#feature video');
+  await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
+  await expect(video).toHaveJSProperty('paused',false);
+  await expect(page.locator('.glass-feature video')).toHaveCount(0);
+  await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
+  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+  await video.evaluate(el=>{window.firstPlayer=el});
+  await unlock(page);
+  await expect(page.locator('.coveredStill')).toHaveCount(0);
+  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
+  await page.locator('#launcher [data-go=settings]').click();
+  await expect(video).toHaveJSProperty('paused',true);
+  await page.locator('[data-relock]').click();
+  await expect(page.locator('#lock.livePocket')).toBeVisible();
+  await expect(video).toHaveJSProperty('paused',false);
+  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
+  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+});
+
+test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
+  await page.setViewportSize({width:375,height:667});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  await expect(page.locator('#lock.livePocket')).toBeVisible();
+  await page.evaluate(()=>{
+    window.addEventListener('pointerup',()=>{
+      const track=document.querySelector('#pocketField').getAnimations().find(a=>a.effect.getKeyframes()[0].transform);
+      if(track){track.cancel();window.droppedTrack=true}
+    },{once:true});
+  });
+  await unlock(page);
+  expect(await page.evaluate(()=>window.droppedTrack)).toBe(true);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
 });

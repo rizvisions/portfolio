@@ -65,6 +65,55 @@
       },8000);
     }
   </script>
+  <script>
+    // Start both dependencies in parallel. The phone consumes this same
+    // published library request once, without waiting for the launcher bundle.
+    function loadLibraryScripts(){
+      const load=src=>new Promise(resolve=>{
+        const script=document.createElement('script');
+        script.onload=script.onerror=()=>resolve();
+        script.src=src;document.head.append(script);
+      });
+      return Promise.all([load('supabase-config.js?v=1112'),load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2')]);
+    }
+    let publicMediaClient;
+    window.requestLibrary=async config=>{
+      const publicClient = publicMediaClient ||= window.supabase.createClient(config.url, config.publishableKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+      const [mediaResult, placementResult] = await Promise.all([
+        publicClient
+          .from("media_items")
+          .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
+          .eq("is_published", true)
+          .order("created_at", { ascending: false }),
+        publicClient
+          .from("media_placements")
+          .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
+          .order("sort_order", { ascending: true })
+      ]);
+      if (mediaResult.error) throw mediaResult.error;
+      if (placementResult.error) throw placementResult.error;
+
+      return {publicClient,mediaResult,placementResult};
+    };
+    if(document.documentElement.dataset.boot){
+      window.pocketSDK=loadLibraryScripts();
+      window.firstPocketLibrary=window.pocketSDK.then(()=>window.requestLibrary(window.RIZVISIONS_SUPABASE)).catch(error=>({error}));
+      // Let the browser start the first public still even if the launcher
+      // script is still downloading. Never persist a list of placements.
+      window.firstPocketLibrary.then(({publicClient,mediaResult,placementResult,error})=>{
+        if(error)return;
+        const byId=new Map(mediaResult.data.map(m=>[m.id,m]));
+        const desktop=placementResult.data.filter(p=>p.surface==='desktop').map(p=>byId.get(p.media_id)).filter(Boolean);
+        const first=desktop.slice(0,10).find(m=>m.media_type!=='video'&&m.storage_path);
+        if(!first)return;
+        const preview=new Image();preview.fetchPriority='high';
+        preview.src=publicClient.storage.from(window.RIZVISIONS_SUPABASE.bucket).getPublicUrl(first.poster_path||first.storage_path).data.publicUrl;
+        window.firstPocketPhoto=preview;
+      });
+    }
+  </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/photos.png?v=106">
   <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/messages.png?v=106">
@@ -310,9 +359,6 @@
     const art=new Map(Object.entries(samples).map(([id,bytes])=>[id,swatch(bytes)]));
     window.riseArtwork=art;
     const order=window.pocketLayout;
-    // SAHS Shoot #1, same crop as the bundled home widget. Synchronous
-    // pixels for the first frame, including private tabs and cold starts.
-    const still=swatch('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',24);
     function tile(x,y,a,b,r,fill,image){
       ctx.save();ctx.beginPath();ctx.roundRect(x,y,a,b,r);ctx.clip();
       if(fill){ctx.fillStyle=fill;ctx.fillRect(x,y,a,b)}
@@ -327,7 +373,6 @@
       const sky=ctx.createLinearGradient(0,0,0,h*.3);
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
       tile(w/2-stack*.47,top,size,size,26,sky);
-      tile(w/2+stack*.47-size,top,size,size,26,null,still);
     }
     const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
     const icon=clamp(62,innerWidth*.19,80),gap=clamp(16,innerHeight*.03,32);
@@ -451,7 +496,7 @@
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=sharedRim1" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=pocketStill5">
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=liveWidget7">
 
   <style>
     #satinClip,#satinOptic,#satinReveal{display:contents}
@@ -732,20 +777,13 @@
 
   <script>
 
-      window.pocketSDK=new Promise(done=>{
-        const sdk=document.createElement('script');
-        sdk.onload=sdk.onerror=()=>done();
-        sdk.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-        document.head.append(sdk);
-      });
-
+    if(!window.pocketSDK)window.pocketSDK=loadLibraryScripts();
   </script>
-  <script src="supabase-config.js?v=1112"></script>
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=pocketFirst6"></script>
+  <script src="phone.js?v=liveWidget7"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=pocketSatin1"></script>
+  <script src="app.js?v=liveWidget7"></script>
 </body>
 </html>

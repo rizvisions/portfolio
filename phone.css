@@ -409,7 +409,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
   -webkit-mask-image:linear-gradient(transparent,black);
   mask-image:linear-gradient(transparent,black);
   background:linear-gradient(transparent,#ffffff18 82%,#ffffff52);box-shadow:inset 0 -1px 1px #fffd,inset 0 -4px 8px #fff3,inset 0 -9px 13px #12244624}
-.glass-feature:empty,#feature:empty{background:linear-gradient(148deg,#1c2739,#59687c 48%,#1e2533)!important}
+.glass-feature:empty,#feature:empty{background:transparent!important;box-shadow:none!important}
 @media(prefers-reduced-transparency:reduce){#lock .veil{display:none}}
 
 #lock:not(.ready),#lock:not(.reeded){background:var(--wall-base);-webkit-backdrop-filter:none;backdrop-filter:none}

@@ -1810,7 +1810,7 @@
     renderThread();
   }
 
-  async function discoverMediaLibrary() {
+  async function discoverMediaLibrary(background=false) {
     CONTENT.mediaError=false;
     const config = window.RIZVISIONS_SUPABASE;
     if (!config || !window.supabase?.createClient) {
@@ -1820,22 +1820,9 @@
       return;
     }
     try {
-      const publicClient = window.supabase.createClient(config.url, config.publishableKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-      });
-      const [mediaResult, placementResult] = await Promise.all([
-        publicClient
-          .from("media_items")
-          .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
-          .eq("is_published", true)
-          .order("created_at", { ascending: false }),
-        publicClient
-          .from("media_placements")
-          .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
-          .order("sort_order", { ascending: true })
-      ]);
-      if (mediaResult.error) throw mediaResult.error;
-      if (placementResult.error) throw placementResult.error;
+      const {publicClient,mediaResult,placementResult,error} = await (window.firstPocketLibrary || window.requestLibrary(config));
+      window.firstPocketLibrary=null;
+      if(error)throw error;
 
       const placementsByMedia = new Map();
       (placementResult.data || []).forEach((entry) => {
@@ -1922,6 +1909,7 @@
       });
       saveState();
     } catch (error) {
+      if(background)return false;
       CONTENT.mediaError = true;
       CONTENT.allMedia = [];
       CONTENT.photoLibrary = [];
@@ -1932,6 +1920,7 @@
       CONTENT.mediaLoading = false;
       refreshMediaSurfaces();
     }
+    return !CONTENT.mediaError;
   }
 
   function refreshMediaSurfaces() {
@@ -2227,7 +2216,7 @@
 
   function init(){
     setupSatin();
-    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.pocketSDK.then(discoverMediaLibrary);
+    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.pocketSDK.then(()=>discoverMediaLibrary());
     dock.classList.toggle("no-magnify",!state.dockMagnification);
     setInterval(updateClockAndCalendar,30000);
   }
