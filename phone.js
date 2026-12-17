@@ -198,7 +198,18 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   function select(item,node){
     const previous=currentFrameNode();
     const first=!previous;
-    if(previous?.tagName==='VIDEO')previous.pause();
+    let outgoing=previous;
+    if(previous?.tagName==='VIDEO'){
+      previous.pause();
+      outgoing=null;
+      if(node&&previous.readyState>=2&&!reduced.matches){
+        const still=document.createElement('canvas');
+        still.width=still.height=320;
+        const w=previous.videoWidth,h=previous.videoHeight,a=Math.min(w,h);
+        still.getContext('2d').drawImage(previous,(w-a)/2,(h-a)/2,a,a,0,0,320,320);
+        outgoing=still;
+      }
+    }
     shown=item;slot=picks.indexOf(item);
     feature.setAttribute('aria-label',item?'Open '+item.displayName:'Photos');
     feature.classList.toggle('clip',item?.type==='video');
@@ -210,8 +221,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     for(const box of [feature,stage.querySelector('.glass-feature')]){
       if(!box)continue;
       if(first)box.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
-      else if(previous.tagName==='IMG'){
-        const old=previous.cloneNode(true);
+      else if(outgoing){
+        const old=outgoing.cloneNode(true);
+        if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
         old.className='departing';old.setAttribute('aria-hidden','true');
         box.append(old);
         const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
@@ -227,7 +239,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     return (async()=>{
       for(const src of new Set(urls.filter(Boolean))){
         const movie=video&&src===item.src;
-        const el=movie?document.createElement('video'):new Image();
+        const early=window.firstPocketPhoto;
+        window.firstPocketPhoto=null;
+        const reuse=!movie&&early?.src===src;
+        const el=movie?document.createElement('video'):reuse?early:new Image();
         if(movie){el.muted=true;el.playsInline=true;el.loop=true;el.preload='auto'}
         else{el.alt='';el.fetchPriority=shown?'auto':'high'}
         try{
@@ -236,7 +251,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
             const end=fn=>()=>{clearTimeout(timer);fn()};
             el.onerror=end(reject);
             if(movie)el.onloadeddata=end(resolve);else el.onload=end(resolve);
-            el.src=movie?src+'#t=0.1':src;
+            if(reuse){
+              if(el.complete)end(el.naturalWidth?resolve:reject)();
+            }else el.src=movie?src+'#t=0.1':src;
           });
           el.onerror=el.onload=el.onloadeddata=null;
           if(!movie)await el.decode();
@@ -253,7 +270,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const key=++ticket;
     rotating=true;
     try{
-      const start=shown?slot+dir:Math.max(0,picks.findIndex(m=>m.type!=='video'||m.poster));
+      const photo=picks.findIndex(m=>m.type!=='video');
+      const start=shown?slot+dir:photo>=0?photo:Math.max(0,picks.findIndex(m=>m.poster));
       for(let n=0;n<picks.length;n++){
         const item=picks[(start+n*dir+picks.length)%picks.length];
         if(item===shown)continue;
@@ -1035,13 +1053,17 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       CONTENT.mediaError=false;CONTENT.mediaLoading=true;
       if(page==='photos')draw();
     }
-    if(window.pocketSDK)await Promise.race([window.pocketSDK,new Promise(done=>setTimeout(done,7000))]);
+    if(window.pocketSDK){
+      const ready=await Promise.race([window.pocketSDK,new Promise(done=>setTimeout(done,7000))]);
+      if(!ready)window.pocketSDK.then(()=>{if(!loading&&!picks.length)loadMedia()});
+    }
     const ok=await discoverMediaLibrary(background);
     loading=false;checked=Date.now();
     if(background&&(!ok||swiping||page))return;
     const desktop=(CONTENT.desktopPhotos||[]).filter(m=>m.src);
     const next=desktop.length?desktop:photosForCollection('all').filter(m=>m.src);
     const same=(a,b)=>a&&b&&a.id===b.id&&a.src===b.src&&a.poster===b.poster&&a.type===b.type;
+    if(background&&next.length===picks.length&&next.every((item,i)=>same(item,picks[i])&&item.displayName===picks[i].displayName))return;
     ++ticket;rotating=false;
     picks=next;
     slot=picks.findIndex(item=>same(item,shown));
@@ -1077,6 +1099,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     try{disposeGlass=makePane(initialLock)}catch{if(!initialLock.querySelector('.glassFilm'))initialLock.classList.remove('reeded')}
     initialLock.classList.add('ready');
     activateLive(initialLock);
+    if(!initialLock.classList.contains('livePocket')&&artwork.some(img=>!img.complete)){
+      await decoded;await surface.waitForRest();
+      if(active()&&!initialLock.classList.contains('livePocket'))activateLive(initialLock);
+    }
   }
   reveal();
   loadMedia();

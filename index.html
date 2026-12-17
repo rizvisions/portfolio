@@ -76,8 +76,9 @@
       });
       return Promise.all([load('supabase-config.js?v=1112'),load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2')]);
     }
+    let publicMediaClient;
     window.requestLibrary=async config=>{
-      const publicClient = window.supabase.createClient(config.url, config.publishableKey, {
+      const publicClient = publicMediaClient ||= window.supabase.createClient(config.url, config.publishableKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
       });
       const [mediaResult, placementResult] = await Promise.all([
@@ -99,6 +100,18 @@
     if(document.documentElement.dataset.boot){
       window.pocketSDK=loadLibraryScripts();
       window.firstPocketLibrary=window.pocketSDK.then(()=>window.requestLibrary(window.RIZVISIONS_SUPABASE)).catch(error=>({error}));
+      // Let the browser start the first public still even if the launcher
+      // script is still downloading. Never persist a list of placements.
+      window.firstPocketLibrary.then(({publicClient,mediaResult,placementResult,error})=>{
+        if(error)return;
+        const byId=new Map(mediaResult.data.map(m=>[m.id,m]));
+        const desktop=placementResult.data.filter(p=>p.surface==='desktop').map(p=>byId.get(p.media_id)).filter(Boolean);
+        const first=desktop.slice(0,10).find(m=>m.media_type!=='video'&&m.storage_path);
+        if(!first)return;
+        const preview=new Image();preview.fetchPriority='high';
+        preview.src=publicClient.storage.from(window.RIZVISIONS_SUPABASE.bucket).getPublicUrl(first.poster_path||first.storage_path).data.publicUrl;
+        window.firstPocketPhoto=preview;
+      });
     }
   </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">

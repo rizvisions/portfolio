@@ -981,3 +981,34 @@ test('Rise glass follows published picks, rotation preference and deletion witho
   await unlock(page);
   await expect(page.locator('#feature img')).toHaveCount(0);
 });
+
+test('Rise glass keeps one playing video across the rim, unlock and relock',async({page,browserName})=>{
+  // Chromium has the bundled VP8 decoder on the Linux runner.
+  test.skip(browserName!=='chromium','WebKit on Linux has no bundled VP8 decoder');
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
+    {id:'video-new',storage_path:'moving.webm',display_name:'Moving pick',media_type:'video'}
+  ]}));
+  // Two seconds of red and blue, generated solely for playback verification.
+  const bytes=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggLj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAn0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIjRtHI3MKcqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIjRtHI3MKcqxnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QTrngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAMgAsQEAARAQABgAGFgv9AAIcACjlYEBkACxAQABEBAAGAAYWC/0AAhwAKOVgQJYALEBAAEQEAAYABhYL/QACHAAo5WBAyAAsQEAARAQABgAGFgv9AAIcACjvYED6IDQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIIQg9AP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjlYEEsACxAQABEBAAGAAYWC/0AAhwAKOVgQV4ALEBAAEQEAAYABhYL/QACHAAo5WBBkAAsQEAARAQABgAGFgv9AAIcACjlYEHCACxAQABEBAAGAAYWC/0AAhwABxTu2uju4+zgQC3iveBAfGCAaPwgQO7kLOCA+i3iveBAfGCAaPwgZ8=','base64');
+  await page.route('**/moving.webm*',route=>route.fulfill({body:bytes,contentType:'video/webm'}));
+  await page.goto('/');
+  const video=page.locator('#feature video');
+  await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
+  await expect(video).toHaveJSProperty('paused',false);
+  await expect(page.locator('.glass-feature video')).toHaveCount(0);
+  await expect(page.locator('.glass-feature canvas')).toHaveJSProperty('width',32);
+  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+  await video.evaluate(el=>{window.firstPlayer=el});
+  await unlock(page);
+  await expect(page.locator('.coveredStill')).toHaveCount(0);
+  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
+  await page.locator('#launcher [data-go=settings]').click();
+  await expect(video).toHaveJSProperty('paused',true);
+  await page.locator('[data-relock]').click();
+  await expect(page.locator('#lock.livePocket')).toBeVisible();
+  await expect(video).toHaveJSProperty('paused',false);
+  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
+  await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
+});
