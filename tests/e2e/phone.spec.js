@@ -296,7 +296,8 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await expect(page.locator('#lock time')).toHaveAttribute('aria-label',/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
   await expect(page.locator('#lock .glassFilm canvas')).toBeVisible();
-  await expect(page.locator('#lock svg,#lock img')).toHaveCount(0);
+  await expect(page.locator('#lock svg,#lock img')).toHaveCount(1);
+  await expect(page.locator('#lock > time > img.dialFace')).toBeVisible();
   await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
   await expect(page.locator('#lock')).toHaveCSS('backdrop-filter','none');
@@ -1109,4 +1110,54 @@ test('Rise glass keeps fine detail behind Satin from photo arrival through unloc
   for(let i=0;i<5;i++)expect(await detail()).toBeLessThan(24);
   await unlock(page);
   expect(await detail()).toBeGreaterThan(35);
+});
+
+test.describe('Rise glass clock continuity',()=>{
+  test.use({timezoneId:'UTC'});
+  test('keeps visible digits for ten rotations, wraparound and a failed minute draw',async({page})=>{
+    await page.setViewportSize({width:390,height:844});
+    await installDeterministicMedia(page);
+    await page.clock.install({time:new Date('2026-12-16T11:46:20Z')});
+    const ids=Array.from({length:10},(_,i)=>'frame'+i);
+    await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:ids.map(id=>({
+      id,storage_path:id+'.jpg',display_name:id,media_type:'image',created_at:'2026-01-01'
+    }))}));
+    await page.route('**/rest/v1/media_placements*',route=>route.fulfill({json:ids.map((media_id,i)=>({
+      media_id,surface:'desktop',sort_order:i+1
+    }))}));
+    await page.route('**/storage/v1/object/public/**',route=>route.fulfill({contentType:'image/svg+xml',
+      body:'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="'+
+        (Number(route.request().url().match(/frame(\d)/)[1])%2?'#333':'#eef')+'"/></svg>'}));
+    await page.goto('/');
+    const time=page.locator('#lock time');
+    await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0');
+    await page.mouse.click(160,500);
+    await page.locator('#lock').evaluate(el=>el.parentElement.waitForRest());
+    await page.clock.pauseAt(new Date('2026-12-16T11:46:30Z'));
+    await page.evaluate(()=>{
+      const original=HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL=function(...args){
+        if(new Date().getMinutes()===47&&this.height>300)throw Error('Simulate raster failure');
+        return original.apply(this,args);
+      };
+    });
+    for(let i=0;i<=10;i++){
+      if(i)await page.clock.fastForward(12000);
+      await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open '+ids[i%10]);
+      const minute=i<3?46:i<8?47:48;
+      await expect(time).toHaveAttribute('aria-label','11:'+minute);
+      await expect(time.locator('.frostWindow')).toHaveCSS('visibility',minute===47?'hidden':'visible');
+      const face=time.locator(minute===47?'svg.dialFace':'img.dialFace');
+      await expect(face).toBeVisible();
+      const coverage=await face.evaluate(async el=>{
+        const img=new Image();
+        img.src=el.tagName==='IMG'?el.src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(el));
+        await img.decode();
+        const ctx=document.createElement('canvas').getContext('2d');
+        ctx.drawImage(img,0,0,150,150);
+        return ctx.getImageData(0,0,150,150).data.filter((v,k)=>k%4===3&&v>24).length;
+      });
+      expect(coverage).toBeGreaterThan(1200);
+    }
+  });
 });
