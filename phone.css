@@ -454,6 +454,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 }
 .riseSurface #lock.livePocket.preparingPocket :is(.glassFilm,.frostSource){opacity:.999;transition:none}
 /* Never composite a sharp source or opacity track above the filtered plane. */
-#os.locked #feature{overflow:visible;background:transparent!important;box-shadow:none!important}
-#os.locked #feature>:not(.widgetField),#os.locked #feature:after{display:none!important}
-#os.locked #feature>.widgetField{position:absolute;left:-24px;top:-72px;width:calc(100% + 48px);height:calc(100% + 144px);max-width:none;max-height:none;object-fit:fill}
+#os.locked #feature{background:transparent!important;box-shadow:none!important}
+#os.locked #feature>*,#os.locked #feature:after{display:none!important}
+#pocketOptic>.widgetField{position:absolute;pointer-events:none;max-width:none;max-height:none}
+.pocketReveal{will-change:transform}
