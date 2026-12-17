@@ -231,17 +231,14 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     playback();
     if(!node||locked()||reduced.matches)return;
     // Keep the outgoing pixels until the new, decoded frame covers them.
-    {
-      const box=feature;
-      if(first)box.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
-      else if(outgoing){
-        const old=outgoing.cloneNode(true);
-        if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
-        old.className='departing';old.setAttribute('aria-hidden','true');
-        box.append(old);
-        const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
-        fade.finished.then(()=>old.remove(),()=>old.remove());
-      }
+    if(first)feature.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
+    else if(outgoing){
+      const old=outgoing.cloneNode(true);
+      if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
+      old.className='departing';old.setAttribute('aria-hidden','true');
+      feature.append(old);
+      const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
+      fade.finished.then(()=>old.remove(),()=>old.remove());
     }
   }
   function loadFrame(item){
@@ -473,7 +470,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const canvas=document.createElement('canvas');
     surfaceTile.append(canvas);
     const ctx=canvas.getContext('2d');
-    let node,frameId,fadeId,videoId,prior,start,duration,rect;
+    let node,frameId,fadeId,videoId,prior,start,duration,rect,grooves;
     function layoutField(){
       const w=feature.clientWidth,h=feature.clientHeight;
       if(!w||!h){rect=null;surfaceTile.hidden=true;return}
@@ -481,15 +478,20 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       const x=box.left-base.left,y=box.top-base.top;
       const width=w+48,height=h+144;
       Object.assign(surfaceTile.style,{left:x-24+'px',top:y-72+'px',width:width+'px',height:height+'px'});
-      canvas.width=width;
-      canvas.height=Math.round(height*3.16/17.17);
-      canvas.style.transform='scaleY('+height/canvas.height+')';
-      ctx.setTransform(1,0,0,canvas.height/height,0,0);
-      ctx.imageSmoothingQuality='high';
-      ctx.beginPath();ctx.roundRect(24,72,w,h,.22*Math.min(w,h));ctx.clip();
-      rect=[24,72,w,h];
+      if(!rect||rect[2]!==w||rect[3]!==h){
+        canvas.width=width;
+        canvas.height=Math.round(height*3.16/17.17);
+        canvas.style.transform='scaleY('+height/canvas.height+')';
+        ctx.setTransform(1,0,0,canvas.height/height,0,0);
+        ctx.imageSmoothingQuality='high';
+        ctx.beginPath();ctx.roundRect(24,72,w,h,.22*Math.min(w,h));ctx.clip();
+        rect=[24,72,w,h];
+      }
       const light=document.getElementById('shine').getAttribute('href');
-      surfaceTile.style.setProperty('--light','url("'+light+'")');
+      if(light!==grooves){
+        grooves=light;
+        surfaceTile.style.setProperty('--light','url("'+light+'")');
+      }
       surfaceTile.style.setProperty('--size',base.width+'px '+base.height+'px');
       surfaceTile.style.setProperty('--offset',-x+'px '+ -y+'px');
       surfaceTile.hidden=false;
@@ -498,7 +500,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     function render(){
       if(!node||!rect)return;
       const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
-      if(!a||node.readyState<2)return;
+      if(!a||node.tagName==='VIDEO'&&node.readyState<2)return;
       const t=duration?Math.min(1,(performance.now()-start)/duration):1;
       ctx.clearRect(...rect);
       if(t<1){
@@ -535,7 +537,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         if(next!==node)return;
         if(node.requestVideoFrameCallback)videoId=node.requestVideoFrameCallback(present);
         else frameId=requestAnimationFrame(present);
-        if(!document.hidden&&node.currentTime!==last){
+        if(!document.hidden&&!fadeId&&node.currentTime!==last){
           last=node.currentTime;
           render();
         }
