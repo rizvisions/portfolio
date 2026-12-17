@@ -631,7 +631,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       renderSatin(ctx,canvas,w,h);
       frostWidgets(lock,canvas);
       const time=lock.querySelector('time');
-      paintDial(time,time.getAttribute('aria-label'),canvas);
+      const now=new Date();
+      paintDial(time,(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0'),canvas);
     }
     // Preserve the first paint through Develop. Never overwrite a visible
     // startup canvas with another approximation of the whole launcher.
@@ -677,15 +678,17 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     if(lock.querySelector('.glassFilm'))lock.classList.add('reeded');
     function lockTime(){
       const now=new Date();
-      lock.querySelector(':scope > span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-      const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
+      const date=lock.querySelector(':scope > span');
+      const label=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+      if(date.textContent!==label)date.textContent=label;
+      const digits=(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
       const time=lock.querySelector('time');
-      if(time.getAttribute('aria-label')!==digits)paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
+      if(time.getAttribute('aria-label')!==digits||!time.querySelector('.dialFace'))paintDial(time,digits,lock.querySelector('.glassFilm canvas'));
     }
     home.inert=true;root.classList.add('locked');lockTime();
     // Adopt the running entrance without waiting for network or media.
     first?.connectWake?.(touch,reduced.matches);
-    const timer=setInterval(lockTime,10000);
+    const timer=setInterval(lockTime,1000);
     function clearGlass(){
 
       disposeGlass?.();disposeGlass=null;

@@ -153,7 +153,7 @@
 
   // Outlines in an 830-unit em. The shoulders are circular, while the
   // stems extend independently. Leave a little overshoot on round figures.
-  const faces=[
+  const outlines=[
     'M0 94C0 33 35 0 91 0S182 33 182 94V736C182 797 147 830 91 830S0 797 0 736Z M40 94V736C40 773 59 794 91 794S142 773 142 736V94C142 57 123 36 91 36S40 57 40 94Z',
     'M1 68L68 8Q70 6 74 6H96Q101 6 101 11V819Q101 824 96 824H66Q61 824 61 819V65L22 100Q18 103 15 99L1 76Q-2 72 1 68Z',
     'M0 94C0 33 35 0 90 0S180 33 180 94V280C180 412 40 453 40 594V788H175Q180 788 180 793V819Q180 824 175 824H6Q0 824 0 818V594C0 447 140 399 140 280V94C140 57 122 36 90 36S40 57 40 94V234Q40 239 35 239H5Q0 239 0 234Z',
@@ -164,25 +164,69 @@
     'M0 11Q0 6 5 6H164Q169 6 169 11V42L60 819Q59 824 54 824H24Q18 824 19 818L130 42H5Q0 42 0 37Z',
     'M4 94C4 33 38 0 91 0S178 33 178 94V318Q178 375 138 396Q182 419 182 480V736C182 797 147 830 91 830S0 797 0 736V480Q0 419 44 396Q4 375 4 318Z M44 94V318Q44 378 91 378T138 318V94C138 57 121 36 91 36S44 57 44 94Z M40 480V736C40 773 59 794 91 794S142 773 142 736V480Q142 414 91 414T40 480Z',
     'M0 94C0 33 35 0 91 0S182 33 182 94V736C182 797 147 830 91 830S3 797 3 736V599Q3 594 8 594H37Q42 594 42 599V736C42 773 59 794 91 794S142 773 142 736V494Q121 518 86 518C34 518 0 484 0 426Z M40 94V426C40 462 59 482 91 482S142 462 142 426V94C142 57 123 36 91 36S40 57 40 94Z'
-  ].map(d=>d&&new Path2D(d));
+  ];
+  const faces=outlines.map(d=>d&&new Path2D(d));
   faces[6]=new Path2D();
   faces[6].addPath(faces[9],new DOMMatrix([-1,0,0,-1,182,830]));
   const advances=[182,101,180,179,189,181,182,169,182,182];
+  // The visible phone clock must survive a failed raster or decoding delay.
+  // Draw offscreen and commit the face, mask and displayed minute together.
+  const pending=new WeakMap();
   window.paintDial=function(time,digits,film){
-    let canvas=time.querySelector(':scope > canvas');
-    if(!canvas){canvas=document.createElement('canvas');time.append(canvas)}
-    time.setAttribute('aria-label',digits);
-    canvas.setAttribute('aria-hidden','true');
+    const mobile=time.tagName==='TIME';
+    const canvas=document.createElement('canvas');
+    const ticket={};
+    pending.set(time,ticket);
+    const previous=time.querySelector(':scope > canvas,:scope > .dialFace');
+    function commit(face,mask){
+      if(pending.get(time)!==ticket)return;
+      const aperture=time.querySelector('.frostWindow');
+      if(aperture&&mask){
+        aperture.style.webkitMaskImage=mask;
+        aperture.style.maskImage=mask;
+      }
+      face.setAttribute('aria-hidden','true');
+      if(previous?.parentNode===time)previous.replaceWith(face);
+      else time.append(face);
+      time.setAttribute('aria-label',digits);
+    }
     const ratio=Math.min(2.5,devicePixelRatio||1);
     const w=canvas.width=Math.round(time.clientWidth*ratio),h=canvas.height=Math.round(time.clientHeight*ratio);
     if(!w||!h)return;
-    const ctx=canvas.getContext('2d'),pad=5*ratio;
+    const pad=5*ratio;
     const glyphs=[...digits];
     const widths=glyphs.map(c=>c===':'?51:advances[+c]);
     const gaps=glyphs.map((c,i)=>!i?0:c===':'?(glyphs[i-1]==='7'?7:26):glyphs[i-1]===':'?33:39);
     const span=widths.reduce((sum,v,i)=>sum+v+gaps[i],0);
     const sy=(h-2*pad)/830,sx=Math.min(sy*1.05,(w-2*pad)/span);
-    const stencil=document.createElement('canvas');stencil.width=w;stencil.height=h;
+    function vector(){
+      const face=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      face.setAttribute('viewBox','0 0 '+w+' '+h);
+      face.setAttribute('class','dialFace');
+      face.style.cssText='position:relative;display:block;width:100%;height:100%;filter:drop-shadow(0 1px 1px #0005)';
+      let left=(w-span*sx)/2;
+      for(const [i,c] of glyphs.entries()){
+        left+=gaps[i]*sx;
+        const path=document.createElementNS(face.namespaceURI,'path');
+        path.setAttribute('fill','rgba(255,255,255,.38)');
+        path.setAttribute('fill-rule','evenodd');
+        path.setAttribute('stroke','rgba(255,255,255,.72)');
+        path.setAttribute('stroke-width','1.5');
+        path.setAttribute('d',c===':'?'M0 240a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M0 590a25 25 0 1 0 50 0a25 25 0 1 0 -50 0':outlines[c==='6'?9:+c]);
+        path.setAttribute('transform','translate('+left+' '+pad+') scale('+sx+' '+sy+')'+(c==='6'?' translate(182 830) rotate(180)':''));
+        face.append(path);left+=widths[i]*sx;
+      }
+      commit(face);
+    }
+    const scratch=[];
+    function surface(){
+      const el=document.createElement('canvas');
+      el.width=w;el.height=h;scratch.push(el);return el;
+    }
+    try{
+    const ctx=canvas.getContext('2d');
+    let maskURL;
+    const stencil=surface();
     const s=stencil.getContext('2d');
     let x=(w-span*sx)/2;
     glyphs.forEach((c,i)=>{
@@ -198,7 +242,7 @@
     });
     ctx.shadowColor='rgba(25,21,16,.24)';ctx.shadowBlur=ratio*2.4;ctx.shadowOffsetY=ratio*1.25;
     ctx.drawImage(stencil,0,0);ctx.shadowColor='transparent';
-    const glass=document.createElement('canvas');glass.width=w;glass.height=h;
+    const glass=surface();
     const g=glass.getContext('2d');
     if(film){
       // Keep the bevel and tint on the moving face. Only the silhouette
@@ -206,10 +250,7 @@
       ctx.globalCompositeOperation='destination-out';
       ctx.drawImage(stencil,0,0);
       ctx.globalCompositeOperation='source-over';
-      const maskURL='url("'+stencil.toDataURL()+'")';
-      const aperture=time.querySelector('.frostWindow');
-      aperture.style.webkitMaskImage=maskURL;
-      aperture.style.maskImage=maskURL;
+      maskURL='url("'+stencil.toDataURL()+'")';
     }else{
       g.fillStyle='#787671';g.fillRect(0,0,w,h);
     }
@@ -222,7 +263,7 @@
     // Inner edge light is cut from the silhouette, including counters and dots.
     function bevel(dx,dy,color,blur){
 
-      const b=document.createElement('canvas');b.width=w;b.height=h;
+      const b=surface();
       const edge=b.getContext('2d');
       edge.fillStyle=color;edge.fillRect(0,0,w,h);
       edge.globalCompositeOperation='destination-out';edge.drawImage(stencil,dx*ratio,dy*ratio);
@@ -232,6 +273,19 @@
     bevel(.35,.65,'rgba(255,255,251,.94)',.8);
     g.globalCompositeOperation='destination-in';g.drawImage(stencil,0,0);
     ctx.drawImage(glass,0,0);
+    if(!mobile){commit(canvas,maskURL);return}
+    const img=new Image();
+    img.className='dialFace';img.alt='';
+    img.style.cssText='position:relative;display:block;width:100%;height:100%;pointer-events:none';
+    img.src=canvas.toDataURL();
+    img.decode().then(()=>commit(img,maskURL),vector);
+    }catch(error){
+      if(!mobile)throw error;
+      vector();
+    }finally{
+      for(const el of scratch)el.width=0;
+      if(mobile)canvas.width=0;
+    }
   };
 })();
 
@@ -403,7 +457,7 @@
       const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
       if(document.documentElement.style.getPropertyValue('--wake-edge'))node.classList.add('wakeStart');
       node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-      const digits=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',hour12:true}).split(/\s/)[0];
+      const digits=(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
       time.dataset.frost='';
       let scene;
       if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
@@ -782,7 +836,7 @@
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=widgetField9"></script>
+  <script src="phone.js?v=stableDial10"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
   <script src="app.js?v=widgetField9"></script>
 </body>
