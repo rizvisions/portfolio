@@ -296,7 +296,8 @@ test('lock resists taps, app order persists, and closing contracts continuously'
   await expect(page.locator('#lock time')).toHaveAttribute('aria-label',/^\d{1,2}:\d{2}$/);
   await expect(page.locator('#lock')).toHaveCSS('background-image','none');
   await expect(page.locator('#lock .glassFilm canvas')).toBeVisible();
-  await expect(page.locator('#lock svg,#lock img')).toHaveCount(0);
+  await expect(page.locator('#lock svg,#lock img')).toHaveCount(1);
+  await expect(page.locator('#lock > time > img.dialFace')).toBeVisible();
   await expect(page.locator('#stage')).toHaveCSS('filter','none');
   await expect(page.locator('#launcher')).toHaveCSS('opacity','1');
   await expect(page.locator('#lock')).toHaveCSS('backdrop-filter','none');
@@ -1145,6 +1146,7 @@ test.describe('Rise glass clock continuity',()=>{
       await expect(page.locator('#feature')).toHaveAttribute('aria-label','Open '+ids[i%10]);
       const minute=i<3?46:i<8?47:48;
       await expect(time).toHaveAttribute('aria-label','11:'+minute);
+      await expect(time.locator('.frostWindow')).toHaveCSS('visibility',minute===47?'hidden':'visible');
       const face=time.locator(minute===47?'svg.dialFace':'img.dialFace');
       await expect(face).toBeVisible();
       const coverage=await face.evaluate(async el=>{

@@ -181,6 +181,7 @@
     function commit(face,mask){
       if(pending.get(time)!==ticket)return;
       const aperture=time.querySelector('.frostWindow');
+      if(mobile&&aperture)aperture.style.visibility=mask?"":"hidden";
       if(aperture&&mask){
         aperture.style.webkitMaskImage=mask;
         aperture.style.maskImage=mask;
