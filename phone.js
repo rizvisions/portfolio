@@ -115,7 +115,14 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     q('.p-date b').textContent=now.getDate();
   }
   const locked=()=>root.classList.contains('locked');
-  tick();setInterval(tick,15000);
+  tick();setInterval(()=>{
+    tick();
+    const duplicate=root.querySelector('.glass-launcher .p-clock');
+    if(duplicate){
+      duplicate.querySelector('strong').innerHTML=q('.p-clock strong').innerHTML;
+      duplicate.querySelector('small').textContent=q('.p-clock small').textContent;
+    }
+  },15000);
   const themes={grid:['Light','#f6f6f5'],dark:['Dark','#0f1012'],maroon:['Maroon','#3d101c'],forest:['Forest','#0e3023']};
   function tint(active){
     applyTint(getComputedStyle(active?pane:root).backgroundColor);
@@ -302,7 +309,11 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const fmt=options=>new Date().toLocaleString('en-US',{...options});
     dateCard.innerHTML='<b>'+fmt({weekday:'long'})+'</b><strong>'+fmt({day:'numeric'})+'</strong>'+fmt({month:'long',year:'numeric'});
   }
-  dateLabel();setInterval(dateLabel,60000);
+  dateLabel();setInterval(()=>{
+    dateLabel();
+    const duplicate=root.querySelector('.glass-launcher .dateCard');
+    if(duplicate)duplicate.innerHTML=dateCard.innerHTML;
+  },60000);
   function stack(button){
     let start,next,front,dir,suppress=false,owner;
     button.onpointerdown=e=>{
@@ -1254,11 +1265,13 @@ window.bindRise=function(touch,lock,reduced,onOpen,clearGlass,desktop=false,boun
       if(clip)tracks.push(clip.animate([{clipPath:cut(from)},{clipPath:cut(target)}],opts));
       for(const layer of surfaces)tracks.push(layer.animate([{transform:translate(from)},{transform:translate(target)}],opts));
       flight=tracks;
-      Promise.all(tracks.map(a=>a.finished)).then(()=>{
+      // Unlock has committed. If WebKit drops one subordinate track,
+      // still clear the sheet as soon as the remaining tracks finish.
+      Promise.allSettled(tracks.map(a=>a.finished)).then(()=>{
         if(flight!==tracks)return;
         complete();
         tracks.forEach(a=>a.cancel());
-      },()=>{}); // A new touch can catch a returning pane mid-flight.
+      });
     }
     // Re-lock travels the entry path in reverse. The existing catch logic
     // can interrupt the descent at its current height without a jump.

@@ -1012,3 +1012,20 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
   expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
   await expect(page.locator('#feature .coveredStill')).toHaveJSProperty('width',32);
 });
+
+test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
+  await page.setViewportSize({width:375,height:667});
+  await installDeterministicMedia(page);
+  await page.goto('/');
+  await expect(page.locator('#lock.livePocket')).toBeVisible();
+  await page.evaluate(()=>{
+    window.addEventListener('pointerup',()=>{
+      const track=document.querySelector('#pocketField').getAnimations().find(a=>a.effect.getKeyframes()[0].transform);
+      if(track){track.cancel();window.droppedTrack=true}
+    },{once:true});
+  });
+  await unlock(page);
+  expect(await page.evaluate(()=>window.droppedTrack)).toBe(true);
+  await expect(page.locator('.pocketReveal')).toHaveCount(0);
+  await expect(page.locator('#launcher')).toHaveJSProperty('inert',false);
+});
