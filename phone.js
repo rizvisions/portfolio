@@ -263,7 +263,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
             if(movie)el.onloadeddata=end(resolve);else el.onload=end(resolve);
             if(reuse){
               if(el.complete)end(el.naturalWidth?resolve:reject)();
-            }else el.src=movie?src+'#t=0.1':src;
+            }else el.src=src;
           });
           el.onerror=el.onload=el.onloadeddata=null;
           if(!movie)await el.decode();
@@ -343,7 +343,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
           const video=item.type==='video'&&!item.poster;
           next=document.createElement(video?'video':'img');
           if(video){next.muted=true;next.playsInline=true;next.preload='auto'}
-          next.src=video?item.src+'#t=0.1':item.poster||item.src;
+          next.src=video?item.src:item.poster||item.src;
         }
         next.classList.add('incoming');button.append(next);
       }
@@ -471,7 +471,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     surfaceTile.append(canvas);
     const ctx=canvas.getContext('2d');
     const source=document.createElement('canvas');
-    const raster=source.getContext('2d');
+    const raster=source.getContext('2d',{willReadFrequently:true});
     let node,frameId,fadeId,prior,start,duration,rect,grooves;
     function layoutField(){
       const w=feature.clientWidth,h=feature.clientHeight;
@@ -508,7 +508,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       if(node.tagName==='VIDEO'||!source.width){
         const side=Math.min(360,a);
         if(source.width!==side)source.width=source.height=side;
-        raster.drawImage(node,(w-a)/2,(h-a)/2,a,a,0,0,side,side);
+        const scale=side/a;
+        raster.drawImage(node,(side-w*scale)/2,(side-h*scale)/2,w*scale,h*scale);
       }
       const t=duration?Math.min(1,(performance.now()-start)/duration):1;
       ctx.clearRect(...rect);
