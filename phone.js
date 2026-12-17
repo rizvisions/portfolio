@@ -194,7 +194,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   const autoPicks=()=>localStorage.getItem('autoPicks')!=='0';
   let picks=[],slot=-1,shown=null,loading=false;
   let ticket=0,swiping=false,rotating=false,mirror=null;
-  const currentFrameNode=()=>feature.querySelector(':scope > :not(.departing,.incoming,.coveredStill)');
+  const currentFrameNode=()=>feature.querySelector(':scope > :not(.departing,.incoming,.widgetField)');
   const playable=()=>!document.hidden&&!page&&!reduced.matches&&!navigator.connection?.saveData;
   function playback(){
     const v=feature.querySelector('video');
@@ -466,9 +466,15 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       // Satin a soft raster even on a frame where WebKit skips the filter.
       const movie=node.tagName==='VIDEO';
       const frame=document.createElement('canvas'),covered=document.createElement('canvas');
-      covered.className='coveredStill';
       const side=Math.min(360,node.videoWidth||node.naturalWidth||360,node.videoHeight||node.naturalHeight||360);
       frame.width=frame.height=side;
+      // WebKit can repaint just the changed canvas bounds, truncating
+      // the parent Satin blur there. Include the full filter support
+      // (3 sigma plus displacement) on every side, even on video frames.
+      const field=document.createElement('canvas');
+      field.className='widgetField';
+      feature.append(field);
+      const paint=field.getContext('2d',{willReadFrequently:true});
       const size=feature.clientWidth||160;
       covered.width=Math.max(1,Math.round(size/4));
       covered.height=Math.max(1,Math.round(size/22));
@@ -479,6 +485,29 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       const start=performance.now();
       const duration=transition&&!reduced.matches?(prior?320:460):0;
       const base=getComputedStyle(root).getPropertyValue('--wall-base');
+      let path,rect;
+      function layoutField(){
+        // The field extends past the button. Draw the rounded tile inside
+        // the transparent guard area so only its source pixels are clipped.
+        const w=feature.clientWidth,h=feature.clientHeight;
+        if(!w||!h){path=null;return}
+        field.width=w+48;field.height=h+144;
+        path=new Path2D();
+        path.roundRect(24,72,w,h,.22*Math.min(w,h));
+        rect=[24,72,w,h];
+        publish();
+      }
+      function publish(){
+        if(!path)return;
+        paint.clearRect(0,0,field.width,field.height);
+        paint.save();
+        paint.clip(path);
+        paint.drawImage(covered,...rect);
+        paint.restore();
+      }
+      const bounds=new ResizeObserver(layoutField);
+      bounds.observe(feature);
+      layoutField();
       const render=()=>{
         const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
         if(!a||movie&&node.readyState<2)return;
@@ -493,10 +522,10 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         }
         soft.drawImage(frame,0,0,covered.width,covered.height);
         soft.globalAlpha=1;
+        publish();
       };
       render();
       sharp.replaceChildren(movie?frame:node.cloneNode(true));
-      feature.append(covered);
       let fade;
       if(duration){
         fade=setInterval(()=>{
@@ -504,15 +533,15 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
           if(performance.now()-start>=duration)clearInterval(fade);
         },50);
       }
-      stopVideo=()=>{clearInterval(fade);covered.remove()};
+      let timer;
+      stopVideo=()=>{clearInterval(timer);clearInterval(fade);bounds.disconnect();field.remove()};
       if(!movie)return;
       // Bound SVG repaints and freeze both views together during a drag.
       let last=-1;
-      const timer=setInterval(()=>{
+      timer=setInterval(()=>{
         if(document.hidden||node.paused||node.currentTime===last||opening||sheet.getBoundingClientRect().top!==0)return;
         last=node.currentTime;render();
       },100);
-      stopVideo=()=>{clearInterval(timer);clearInterval(fade);covered.remove()};
     };
     mirror();
     reveal.append(wall,copy);
