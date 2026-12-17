@@ -470,7 +470,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const canvas=document.createElement('canvas');
     surfaceTile.append(canvas);
     const ctx=canvas.getContext('2d');
-    let node,frameId,fadeId,videoId,prior,start,duration,rect,grooves;
+    const source=document.createElement('canvas');
+    const raster=source.getContext('2d');
+    let node,frameId,fadeId,prior,start,duration,rect,grooves;
     function layoutField(){
       const w=feature.clientWidth,h=feature.clientHeight;
       if(!w||!h){rect=null;surfaceTile.hidden=true;return}
@@ -501,6 +503,13 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       if(!node||!rect)return;
       const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
       if(!a||node.tagName==='VIDEO'&&node.readyState<2)return;
+      // Rasterize the crop into a square before compressing it. WebKit
+      // can apply the destination scale twice to a directly drawn SVG.
+      if(node.tagName==='VIDEO'||!source.width){
+        const side=Math.min(360,a);
+        if(source.width!==side)source.width=source.height=side;
+        raster.drawImage(node,(w-a)/2,(h-a)/2,a,a,0,0,side,side);
+      }
       const t=duration?Math.min(1,(performance.now()-start)/duration):1;
       ctx.clearRect(...rect);
       if(t<1){
@@ -508,13 +517,12 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         ctx.globalAlpha=t*(2-t);
         if(!fadeId)fadeId=requestAnimationFrame(()=>{fadeId=null;render()});
       }else prior=null;
-      ctx.drawImage(node,(w-a)/2,(h-a)/2,a,a,...rect);
+      ctx.drawImage(source,...rect);
       ctx.globalAlpha=1;
     }
     function stopVideo(){
-      if(videoId!=null)node.cancelVideoFrameCallback(videoId);
       cancelAnimationFrame(frameId);cancelAnimationFrame(fadeId);
-      frameId=fadeId=videoId=null;
+      frameId=fadeId=null;
     }
     mirror=(transition=false)=>{
       stopVideo();
@@ -526,23 +534,24 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         prior.width=canvas.width;prior.height=canvas.height;
         prior.getContext('2d').drawImage(canvas,0,0);
       }
-      node=next;
+      node=next;source.width=0;
       if(!node){surfaceTile.remove();return}
       if(!surfaceTile.isConnected)field.append(surfaceTile);
       start=performance.now();
       layoutField();
       if(node.tagName!=='VIDEO')return;
+      // WebKit may stop delivering video-frame callbacks while an opaque
+      // layer covers the player. Sample the same playback clock on each
+      // display tick regardless of where the user is holding the rim.
       let last=-1;
       function present(){
         if(next!==node)return;
-        if(node.requestVideoFrameCallback)videoId=node.requestVideoFrameCallback(present);
-        else frameId=requestAnimationFrame(present);
-        if(!document.hidden&&!fadeId&&node.currentTime!==last){
-          last=node.currentTime;
-          render();
-        }
+        frameId=requestAnimationFrame(present);
+        if(document.hidden||fadeId||node.readyState<2||node.currentTime===last)return;
+        last=node.currentTime;
+        render();
       }
-      present();
+      frameId=requestAnimationFrame(present);
     };
     mirror();
     const sync=()=>{copy.scrollTop=home.scrollTop;copy.scrollLeft=home.scrollLeft};

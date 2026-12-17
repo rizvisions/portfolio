@@ -820,7 +820,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
   await installDeterministicMedia(page);
   await page.goto('/');
   const dock=page.locator('#launcher .p-dock');
-  const backdrop=()=>dock.evaluate(el=>{
+  const backdrop=(layer=dock)=>layer.evaluate(el=>{
     const css=getComputedStyle(el);
     return css.backdropFilter||css.webkitBackdropFilter;
   });
@@ -844,7 +844,7 @@ test('Rise glass softens the entire dock on load and relock until the rim passes
     await lock.evaluate(el=>el.parentElement.waitForRest());
     await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
     if(pass==='relock')expect(Math.abs(await page.evaluate(()=>window.firstRim))).toBeLessThan(1);
-    expect(await backdrop()).toBe('none');
+    expect(await backdrop(page.locator('#pocketOptic .p-dock'))).toBe('none');
     // Hold the sheet still. Compare the same screen pixels above and below
     // the moving edge, excluding the handle and the dock's own border.
     await page.mouse.move(195,740);await page.mouse.down();
@@ -1013,7 +1013,14 @@ test('Rise glass follows published picks, rotation preference and deletion witho
 async function installMovingPick(page,mp4){
   // Two seconds of red and blue, generated solely for playback verification.
   const bytes=Buffer.from(mp4?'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':'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAMLEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggLj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAn0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIjRtHI3MKcqycgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSC6gSCagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIjRtHI3MKcqxnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAyLjAwMDAwMDAwMAAfQ7Z1QTrngQCjvoEAAIAQAwCdASogACAAAEcIhYWIhYSIAgICdaoD+AP6AghZDL0A/v1u8//jmTcwxP+Obf/xYTwOKMj/8VEAo5WBAMgAsQEAARAQABgAGFgv9AAIcACjlYEBkACxAQABEBAAGAAYWC/0AAhwAKOVgQJYALEBAAEQEAAYABhYL/QACHAAo5WBAyAAsQEAARAQABgAGFgv9AAIcACjvYED6IDQAgCdASogACAAAEcIhYWIhYSIAgICdaoD+AIIIQg9AP7/TRL//FhX8WFfxYV/8WFf/PzO7cX85gCjlYEEsACxAQABEBAAGAAYWC/0AAhwAKOVgQV4ALEBAAEQEAAYABhYL/QACHAAo5WBBkAAsQEAARAQABgAGFgv9AAIcACjlYEHCACxAQABEBAAGAAYWC/0AAhwABxTu2uju4+zgQC3iveBAfGCAaPwgQO7kLOCA+i3iveBAfGCAaPwgZ8=','base64');
-  await page.route('**/moving.*',route=>route.fulfill({body:bytes,contentType:mp4?'video/mp4':'video/webm'}));
+  await page.route('**/moving.*',route=>{
+    const range=route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/);
+    const start=range?Number(range[1]):0;
+    const end=Math.min(bytes.length-1,Number(range?.[2]||bytes.length-1));
+    const headers={'accept-ranges':'bytes','access-control-allow-origin':'*'};
+    if(range)headers['content-range']='bytes '+start+'-'+end+'/'+bytes.length;
+    return route.fulfill({body:bytes.subarray(start,end+1),status:range?206:200,headers,contentType:mp4?'video/mp4':'video/webm'});
+  });
 }
 
 test('Rise glass keeps the grid and dock painted across photo, two movies, a minute change and wraparound',async({page,browserName},info)=>{
@@ -1107,8 +1114,8 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
       return Math.sign(r-b)*(outerR-outerB)>16?r-b:0;
     },shot.toString('base64'));
     if(Math.abs(delta)>65)colors.add(Math.sign(delta));
-    return colors.size;
-  },{timeout:8000,intervals:[160,230,310]}).toBe(2);
+    return {colors:colors.size,player:await video.evaluate(v=>[v.currentTime,v.readyState,v.paused,v.error?.code]),delta};
+  },{timeout:8000,intervals:[160,230,310]}).toMatchObject({colors:2});
   // Hold the rim halfway across the movie. Inspect the visible pixels
   // on BOTH sides while the pointer stays down, including a loop boundary.
   await video.evaluate(el=>{window.firstPlayer=el});
