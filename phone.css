@@ -437,7 +437,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 
 /* Keep the app zoom on #stage independent from the stationary optical pass. */
 #pocketClip,#pocketField,#pocketOptic{display:contents}
-#stage.livePocket :is(#pocketClip,#pocketField,#pocketOptic),.pocketReveal{display:block;position:absolute;inset:0}
+#stage.livePocket :is(#pocketClip,#pocketField,#pocketOptic){display:block;position:absolute;inset:0}
 #stage.livePocket :is(#pocketClip,#pocketField){will-change:transform}
 #stage.livePocket #pocketClip{overflow:hidden;z-index:1;background:var(--wall-base)}
 #stage.livePocket #pocketOptic{filter:url(#satin-field);background:var(--wall-base)}
@@ -446,15 +446,14 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
    copy and unlocked dock retain their normal backdrop. */
 #stage.livePocket #pocketOptic .p-dock{-webkit-backdrop-filter:none;backdrop-filter:none}
 #stage.livePocket #pocketField:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--wall-base),transparent 6%,transparent 94%,var(--wall-base))}
-.pocketReveal{pointer-events:none;overflow:hidden;z-index:0}
 #lock.livePocket.reeded{background:transparent}
 #lock.livePocket :is(.glassFilm,.frostSource){opacity:0}
 @media(prefers-reduced-motion:no-preference){
   .riseSurface #lock.livePocket :is(.glassFilm,.frostSource){transition:opacity .72s ease-in-out}
 }
 .riseSurface #lock.livePocket.preparingPocket :is(.glassFilm,.frostSource){opacity:.999;transition:none}
-/* Never composite a sharp source or opacity track above the filtered plane. */
-#os.locked #feature{background:transparent!important;box-shadow:none!important}
-#os.locked #feature>*,#os.locked #feature:after{display:none!important}
-#pocketOptic>.widgetField{position:absolute;pointer-events:none;max-width:none;max-height:none}
-.pocketReveal{will-change:transform}
+/* The player remains in the exposed launcher, outside both filters. */
+#pocketField>.widgetField{position:absolute;pointer-events:none;isolation:isolate;overflow:hidden}
+.widgetField canvas{display:block;max-width:none;max-height:none;transform-origin:0 0;filter:blur(3.16px) saturate(1.32)}
+/* Align the highlights with the same groove map as the adjacent icons. */
+.widgetField:after{content:"";position:absolute;inset:72px 24px;border-radius:22%;background:var(--light) var(--offset)/var(--size) no-repeat;mix-blend-mode:soft-light;mask-image:linear-gradient(transparent,#000 20% 80%,transparent)}
