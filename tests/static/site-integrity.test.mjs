@@ -85,3 +85,16 @@ test("Messages can read the RIZVISIONS card without executing scripts", async ()
     assert.ok(head.includes('property="og:image:' + dim + '" content="' + png.readUInt32BE(offset) + '"'));
   }
 });
+
+test("launcher preloads share small high-density assets with the desktop and dock", async () => {
+  const [html, app] = await Promise.all([read("index.html"), read("app.js")]);
+  const icons = [...html.matchAll(/<link rel="preload" as="image"[^>]+href="(assets\/icons\/macos\/[^"]+)"/g)].map(m => m[1]);
+  assert.equal(new Set(icons).size, 10);
+  let bytes = 0;
+  for (const icon of icons) {
+    assert.ok(html.includes('src="' + icon + '"'), icon);
+    assert.ok(app.includes('icon: "' + icon + '"'), icon);
+    bytes += (await stat(path.join(root, icon))).size;
+  }
+  assert.ok(bytes <= 240000, 'mobile icon preloads exceed 240 KB (' + bytes + ' bytes)');
+});

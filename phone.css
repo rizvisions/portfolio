@@ -274,7 +274,7 @@ body.pocket-mode #os{opacity:1;transform:none;filter:none;transition:none}
 #pane .conversation.sample{order:2}
 #pane .conversation .avatar,#pane .chat-header .avatar{width:52px;height:52px;font-size:21px;border-radius:50%;background:linear-gradient(#95a6bd,#5e7395);color:white}
 #pane [data-message-thread=riz] .avatar{background:#111 url(assets/brand/rizvisions-eye-white.png) center/76% auto no-repeat;color:transparent}
-#pane .conversation .parker-avatar,#pane .chat-header .parker-avatar{background:#9987d6 url(assets/icons/macos/parker.png) center/124% no-repeat;color:transparent}
+#pane .conversation .parker-avatar,#pane .chat-header .parker-avatar{background:#9987d6 url(assets/icons/macos/parker.webp) center/124% no-repeat;color:transparent}
 #pane .message-search-wrap{order:3;margin:0 3px 4px;padding:0 16px;gap:8px;flex:none;height:48px;border-radius:26px;background:#8882;box-shadow:0 2px 14px #0001,inset 0 1px 1px #fff3}
 #pane .message-search{color:var(--window-text)}
 #pane[data-page=messages].detail>header{position:absolute;top:calc(env(safe-area-inset-top) + 12px);z-index:2}

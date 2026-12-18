@@ -472,7 +472,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const ctx=canvas.getContext('2d');
     const source=document.createElement('canvas');
     const raster=source.getContext('2d',{willReadFrequently:true});
-    let node,frameId,fadeId,prior,start,duration,rect,grooves;
+    let node,frameId,videoId,fadeId,prior,start,duration,rect,grooves;
     function layoutField(){
       const w=feature.clientWidth,h=feature.clientHeight;
       if(!w||!h){rect=null;surfaceTile.hidden=true;return}
@@ -523,7 +523,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     function stopVideo(){
       cancelAnimationFrame(frameId);cancelAnimationFrame(fadeId);
-      frameId=fadeId=null;
+      if(videoId!=null)node.cancelVideoFrameCallback?.(videoId);
+      frameId=videoId=fadeId=null;
     }
     mirror=(transition=false)=>{
       stopVideo();
@@ -541,18 +542,28 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       start=performance.now();
       layoutField();
       if(node.tagName!=='VIDEO')return;
-      // WebKit may stop delivering video-frame callbacks while an opaque
-      // layer covers the player. Sample the same playback clock on each
-      // display tick regardless of where the user is holding the rim.
-      let last=-1;
+      // A 24 fps clip needs only 24 copies per second even at 120 Hz.
+      // Keep a playback-clock fallback for covered WebKit players that
+      // stop delivering frame callbacks, including during a drag.
+      let last=-1,delivered=-Infinity;
       function present(){
         if(next!==node)return;
-        frameId=requestAnimationFrame(present);
-        if(document.hidden||fadeId||node.readyState<2||node.currentTime===last)return;
-        last=node.currentTime;
+        videoId=next.requestVideoFrameCallback(present);
+        delivered=performance.now();
+        if(document.hidden||fadeId||next.readyState<2)return;
+        last=next.currentTime;
         render();
       }
-      frameId=requestAnimationFrame(present);
+      function watch(){
+        if(next!==node)return;
+        frameId=requestAnimationFrame(watch);
+        if(document.hidden||fadeId||performance.now()-delivered<75||
+            next.readyState<2||next.currentTime===last)return;
+        last=next.currentTime;
+        render();
+      }
+      if(next.requestVideoFrameCallback)videoId=next.requestVideoFrameCallback(present);
+      frameId=requestAnimationFrame(watch);
     };
     mirror();
     const sync=()=>{copy.scrollTop=home.scrollTop;copy.scrollLeft=home.scrollLeft};

@@ -604,7 +604,7 @@ test('lock resists taps with a saved layout and missing icon files',async({page}
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.addInitScript(()=>localStorage.setItem('pocketOrder','about,work,calendar,tiktok,spotify,settings,notes,parker,photos,messages,safari,instagram'));
-  await page.route('**/icons/macos/*.png*',route=>route.abort());
+  await page.route('**/icons/macos/*',route=>route.abort());
   let release;
   const gate=new Promise(done=>release=done);
   await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
@@ -741,6 +741,8 @@ test('Rise glass filters live pixels and reveals the sharp launcher through relo
   await expect(lock.locator('.glassFilm')).toHaveCSS('opacity','0');
   await expect(page.locator('.glass-launcher')).toHaveJSProperty('inert',true);
   await expect(page.locator('#launcher')).toHaveCount(1);
+  const icons=page.locator('#launcher img[src^="assets/icons/macos/"]');
+  expect(await icons.evaluateAll(list=>list.map(img=>img.naturalWidth))).toEqual(Array(10).fill(256));
   // Change only the real home screen after the cached first frame has finished.
   await page.locator('#wall').evaluate(w=>{
     const mark=document.createElement('div');
@@ -1089,6 +1091,11 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
     {id:'video-new',storage_path:mp4?'moving.mp4':'moving.webm',display_name:'Moving pick',media_type:'video'}
   ]}));
   await installMovingPick(page,mp4);
+  // Exercise a browser advertising frame callbacks but withholding them.
+  if(info.project.name==='compact-mac')await page.addInitScript(()=>{
+    HTMLVideoElement.prototype.requestVideoFrameCallback=()=>1;
+    HTMLVideoElement.prototype.cancelVideoFrameCallback=()=>{};
+  });
   await page.goto('/');
   const video=page.locator('#feature video');
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
