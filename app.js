@@ -80,20 +80,20 @@
   }
 
   const DOCK_CATALOG = {
-    finder: { label: "Finder", app: "work", icon: "assets/icons/macos/finder.png?v=106", fixed: true, running: true },
-    work: { label: "Selected Work", app: "work", icon: "assets/icons/macos/folder.png?v=106" },
-    photos: { label: "Photos", app: "photos", icon: "assets/icons/macos/photos.png?v=106" },
-    about: { label: "About Riz", app: "about", icon: "assets/icons/macos/rizvisions.png?v=106" },
-    settings: { label: "System Settings", app: "settings", icon: "assets/icons/macos/settings.png?v=106" },
-    messages: { label: "Messages", app: "messages", icon: "assets/icons/macos/messages.png?v=106", badge: "1" },
-    instagram: { label: "Instagram", app: "instagram", icon: "assets/icons/macos/instagram.png?v=106" },
-    safari: { label: "Safari", app: "safari", icon: "assets/icons/macos/safari.png?v=106" },
-    parker: { label: "Parker", app: "parker", icon: "assets/icons/macos/parker.png?v=106" },
+    finder: { label: "Finder", app: "work", icon: "assets/icons/macos/finder.webp", fixed: true, running: true },
+    work: { label: "Selected Work", app: "work", icon: "assets/icons/macos/folder.webp" },
+    photos: { label: "Photos", app: "photos", icon: "assets/icons/macos/photos.webp" },
+    about: { label: "About Riz", app: "about", icon: "assets/icons/macos/rizvisions.webp" },
+    settings: { label: "System Settings", app: "settings", icon: "assets/icons/macos/settings.webp" },
+    messages: { label: "Messages", app: "messages", icon: "assets/icons/macos/messages.webp", badge: "1" },
+    instagram: { label: "Instagram", app: "instagram", icon: "assets/icons/macos/instagram.webp" },
+    safari: { label: "Safari", app: "safari", icon: "assets/icons/macos/safari.webp" },
+    parker: { label: "Parker", app: "parker", icon: "assets/icons/macos/parker.webp" },
     tiktok: { label:"TikTok", app:"tiktok", icon:window.tiktokIcon },
-    notes: { label: "Notes", app: "notes", icon: "assets/icons/macos/notes.png?v=106" },
-    terminal: { label: "Terminal", app: "terminal", icon: "assets/icons/macos/terminal.png?v=106" },
-    spotify: { label: "Spotify", app: "spotify", icon: "assets/icons/macos/spotify.png?v=106" },
-    trash: { label: "Trash", app: "trash", icon: "assets/icons/macos/trash.png?v=106", kind: "trash", fixed: true }
+    notes: { label: "Notes", app: "notes", icon: "assets/icons/macos/notes.webp" },
+    terminal: { label: "Terminal", app: "terminal", icon: "assets/icons/macos/terminal.webp" },
+    spotify: { label: "Spotify", app: "spotify", icon: "assets/icons/macos/spotify.webp" },
+    trash: { label: "Trash", app: "trash", icon: "assets/icons/macos/trash.webp", kind: "trash", fixed: true }
   };
   const DEFAULT_DOCK = ["finder", "photos", "about", "messages", "safari", "parker", "notes", "spotify", "trash"];
 
@@ -150,7 +150,7 @@
   };
 
   const appIconMap = Object.fromEntries(Object.entries(DOCK_CATALOG).map(([key, item]) => [item.app, item.icon || "assets/icons/macos/document.png?v=106"]));
-  Object.assign(appIconMap, { work: "assets/icons/macos/finder.png?v=106", media: "assets/icons/macos/photos.png?v=106" });
+  Object.assign(appIconMap, { work: "assets/icons/macos/finder.webp", media: "assets/icons/macos/photos.webp" });
 
 
 
@@ -1476,21 +1476,21 @@
     const isApps = view === "applications";
     const recents = finderRecentItems();
     const applications = [
-      ["about","About Riz","assets/icons/macos/rizvisions.png?v=106"],
-      ["work","Selected Work","assets/icons/macos/folder.png?v=106"],
-      ["settings","System Settings","assets/icons/macos/settings.png?v=106"],
-      ["messages","Messages","assets/icons/macos/messages.png?v=106"],
-      ["photos","Photos","assets/icons/macos/photos.png?v=106"],
-      ["instagram","Instagram","assets/icons/macos/instagram.png?v=106"],
-      ["safari","Safari","assets/icons/macos/safari.png?v=106"],
-      ["parker","Parker","assets/icons/macos/parker.png?v=106"],
+      ["about","About Riz","assets/icons/macos/rizvisions.webp"],
+      ["work","Selected Work","assets/icons/macos/folder.webp"],
+      ["settings","System Settings","assets/icons/macos/settings.webp"],
+      ["messages","Messages","assets/icons/macos/messages.webp"],
+      ["photos","Photos","assets/icons/macos/photos.webp"],
+      ["instagram","Instagram","assets/icons/macos/instagram.webp"],
+      ["safari","Safari","assets/icons/macos/safari.webp"],
+      ["parker","Parker","assets/icons/macos/parker.webp"],
       ["tiktok","TikTok",window.tiktokIcon],
-      ["notes","Notes","assets/icons/macos/notes.png?v=106"],
-      ["terminal","Terminal","assets/icons/macos/terminal.png?v=106"],
-      ["spotify","Spotify","assets/icons/macos/spotify.png?v=106"]
+      ["notes","Notes","assets/icons/macos/notes.webp"],
+      ["terminal","Terminal","assets/icons/macos/terminal.webp"],
+      ["spotify","Spotify","assets/icons/macos/spotify.webp"]
     ];
     const recentGrid = recents.map((entry, index) => {
-      if (entry.kind === "project") return `<button class="file-item" data-project="${entry.id}"><span class="finder-folder"><img src="assets/icons/macos/folder.png?v=106" alt=""><i style="--tag:${entry.color}"></i></span><span class="file-name">${escapeHtml(entry.label)}</span></button>`;
+      if (entry.kind === "project") return `<button class="file-item" data-project="${entry.id}"><span class="finder-folder"><img src="assets/icons/macos/folder.webp" alt=""><i style="--tag:${entry.color}"></i></span><span class="file-name">${escapeHtml(entry.label)}</span></button>`;
 
     }).join("");
     const appsGrid = applications.map(([app,label,icon]) => `<button class="file-item application-item" ${app==="work" ? 'data-finder-view="recents"' : `data-app="${app}"`}><img src="${icon}" alt=""><span class="file-name">${label}</span></button>`).join("");
@@ -1498,9 +1498,9 @@
     return `<div class="finder-shell"><aside class="finder-sidebar"><div class="sidebar-section"><button class="sidebar-row ${!isApps ? "active" : ""}" data-finder-view="recents"><span class="sidebar-glyph finder-clock-glyph">▦</span>Selected Work</button><button class="sidebar-row ${isApps ? "active" : ""}" data-finder-view="applications"><span class="sidebar-glyph">A</span>Applications</button></div></aside><main class="finder-main"><div class="finder-toolbar"><strong class="finder-title-inline">${isApps ? "Applications" : "Selected Work"}</strong></div><div class="finder-content"><div class="finder-grid ${isApps ? "finder-applications-grid" : ""}">${isApps ? appsGrid : recentGrid}</div></div><div class="finder-statusbar">${itemCount} ${itemCount === 1 ? "item" : "items"} · Rizvisions</div></main></div>`;
   }
 
-  function renderAbout(){return `<div class="about-app"><aside class="about-rail"><img class="about-eye" src="assets/icons/macos/rizvisions.png?v=106" alt=""><span>RIZVISIONS</span><nav><button class="active">Overview</button><button data-app="work">Work</button><button data-app="photos">Photos</button></nav></aside><main class="about-content"><header><span class="eyebrow">RIZ ZAHEER</span><h1>I build things on the internet and document the rest.</h1><p>Creator and operator in Chicago. I work at Parker, make photos and videos, and have used Rizvisions as a creative identity since middle school.</p></header><section class="about-stats"><div><small>Currently</small><strong>Parker</strong><button data-app="parker">Open app</button></div><div><small>Based</small><strong>Chicago</strong><span>Gold Coast / Oak Brook orbit</span></div><div><small>Internet</small><strong>30M+</strong><span>lifetime short-form views</span></div></section><section class="about-links"><button data-external="https://www.linkedin.com/in/riz-zaheer/">LinkedIn ↗</button><button data-app="instagram">Instagram</button><button data-external="https://x.com/rizvisions">X ↗</button><button data-app="spotify">Spotify</button></section><section class="about-now"><div><small>What this site is</small><p>A catch-all for work, personal stuff, photography, old businesses, current obsessions, and whatever else becomes part of my life.</p></div><div class="about-quote">“Permanent internet home” &gt; polished corporate portfolio.</div></section></main></div>`;}
+  function renderAbout(){return `<div class="about-app"><aside class="about-rail"><img class="about-eye" src="assets/icons/macos/rizvisions.webp" alt=""><span>RIZVISIONS</span><nav><button class="active">Overview</button><button data-app="work">Work</button><button data-app="photos">Photos</button></nav></aside><main class="about-content"><header><span class="eyebrow">RIZ ZAHEER</span><h1>I build things on the internet and document the rest.</h1><p>Creator and operator in Chicago. I work at Parker, make photos and videos, and have used Rizvisions as a creative identity since middle school.</p></header><section class="about-stats"><div><small>Currently</small><strong>Parker</strong><button data-app="parker">Open app</button></div><div><small>Based</small><strong>Chicago</strong><span>Gold Coast / Oak Brook orbit</span></div><div><small>Internet</small><strong>30M+</strong><span>lifetime short-form views</span></div></section><section class="about-links"><button data-external="https://www.linkedin.com/in/riz-zaheer/">LinkedIn ↗</button><button data-app="instagram">Instagram</button><button data-external="https://x.com/rizvisions">X ↗</button><button data-app="spotify">Spotify</button></section><section class="about-now"><div><small>What this site is</small><p>A catch-all for work, personal stuff, photography, old businesses, current obsessions, and whatever else becomes part of my life.</p></div><div class="about-quote">“Permanent internet home” &gt; polished corporate portfolio.</div></section></main></div>`;}
 
-  function renderSettings(){return `<div class="settings-shell"><aside class="settings-sidebar"><div class="settings-profile-mini"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions</strong><small>Desktop preferences</small></span></div><div class="settings-list"><div class="settings-row active"><span class="settings-row-icon">◐</span>General</div></div></aside><main class="settings-main"><h1>General</h1><section class="settings-card"><h2>Wallpaper</h2><p>Choose the grid appearance used across the desktop and interface.</p><div class="settings-theme-grid">${[["grid","Light"],["dark","Dark"],["maroon","Maroon"],["forest","Forest"]].map(([id,label])=>`<button aria-pressed="${state.wallpaper===id}" data-settings-wallpaper="${id}" class="theme-choice ${id}"><span></span><strong>${label}</strong></button>`).join("")}</div></section><section class="settings-card"><h2>Desktop & Dock</h2><div class="settings-info-row"><span><strong>Customize the Dock naturally</strong><small>Drag an app from the desktop onto the Dock. Drag Dock apps left or right to reorder, or drag one away to remove it.</small></span></div></section><section class="settings-card"><h2>About this build</h2><div class="settings-info-row"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><span><strong>Rizvisions OS 10.10</strong><small>A personal website pretending to be a Mac.</small></span></div></section></main></div>`;}
+  function renderSettings(){return `<div class="settings-shell"><aside class="settings-sidebar"><div class="settings-profile-mini"><img src="assets/icons/macos/rizvisions.webp" alt=""><span><strong>Rizvisions</strong><small>Desktop preferences</small></span></div><div class="settings-list"><div class="settings-row active"><span class="settings-row-icon">◐</span>General</div></div></aside><main class="settings-main"><h1>General</h1><section class="settings-card"><h2>Wallpaper</h2><p>Choose the grid appearance used across the desktop and interface.</p><div class="settings-theme-grid">${[["grid","Light"],["dark","Dark"],["maroon","Maroon"],["forest","Forest"]].map(([id,label])=>`<button aria-pressed="${state.wallpaper===id}" data-settings-wallpaper="${id}" class="theme-choice ${id}"><span></span><strong>${label}</strong></button>`).join("")}</div></section><section class="settings-card"><h2>Desktop & Dock</h2><div class="settings-info-row"><span><strong>Customize the Dock naturally</strong><small>Drag an app from the desktop onto the Dock. Drag Dock apps left or right to reorder, or drag one away to remove it.</small></span></div></section><section class="settings-card"><h2>About this build</h2><div class="settings-info-row"><img src="assets/icons/macos/rizvisions.webp" alt=""><span><strong>Rizvisions OS 10.10</strong><small>A personal website pretending to be a Mac.</small></span></div></section></main></div>`;}
 
   function renderVideoElement(media, { className = "", autoplay = false, muted = true } = {}) {
     const poster = media.poster ? ` poster="${escapeHtml(media.poster)}"` : "";
@@ -1589,13 +1589,13 @@
     if (loading) {
       body = `<div class="photos-loading"><i></i><i></i><i></i><i></i><span>Loading your library…</span></div>`;
     } else if (!photos.length) {
-      body = `<div class="photos-empty"><img src="assets/icons/macos/photos.png?v=106" alt=""><h2>${allPhotos.length ? "No items here yet" : CONTENT.mediaError ? "Photos couldn’t load" : "No photos yet"}</h2><p>${allPhotos.length ? "Choose another view from the sidebar." : CONTENT.mediaError ? '<button class="mac-button" data-action="retry-media">Try again</button>' : "Check back later."}</p></div>`;
+      body = `<div class="photos-empty"><img src="assets/icons/macos/photos.webp" alt=""><h2>${allPhotos.length ? "No items here yet" : CONTENT.mediaError ? "Photos couldn’t load" : "No photos yet"}</h2><p>${allPhotos.length ? "Choose another view from the sidebar." : CONTENT.mediaError ? '<button class="mac-button" data-action="retry-media">Try again</button>' : "Check back later."}</p></div>`;
     } else {
       const featuredBlock = featured.length ? `<section class="photos-featured-strip"><header><strong>Featured</strong><small>${featured.length}</small></header><div class="photos-featured-track">${featured.map((media) => `<button class="photos-featured-card" data-featured-id="${escapeHtml(media.id)}" style="--media-ratio:${mediaAspectRatio(media, media.type)}">${renderMediaThumbnail(media)}<span>${escapeHtml(media.displayName || media.filename || "Untitled")}</span></button>`).join("")}</div></section>` : "";
       body = `${featuredBlock}<section class="photos-library-feed">${renderChronology(photos, viewMode)}</section>`;
     }
 
-    return `<div class="photos-app"><aside class="photos-nav"><div class="photos-nav-title"><img src="assets/icons/macos/photos.png?v=106" alt=""><strong>Photos</strong></div><div class="sidebar-title">Library</div><button data-photo-collection="all" class="${activeCollection === "all" ? "active" : ""}"><span>▦</span>All Photos</button><button data-photo-collection="photos" class="${activeCollection === "photos" ? "active" : ""}"><span>▧</span>Photos</button><button data-photo-collection="videos" class="${activeCollection === "videos" ? "active" : ""}"><span>▶</span>Videos</button>${collectionButtons ? `<div class="sidebar-title collections-label">Collections</div>${collectionButtons}` : ""}</aside><main class="photos-library"><div class="photos-topbar"><div><h1>${escapeHtml(title)}</h1><small>${photos.length} ${photos.length === 1 ? "item" : "items"}${photos.length ? ` · newest first` : ""}</small></div><div class="photos-segmented" aria-label="Group photos by"><button data-photo-view="years" class="${viewMode === "years" ? "active" : ""}">Years</button><button data-photo-view="months" class="${viewMode === "months" ? "active" : ""}">Months</button><button data-photo-view="all" class="${viewMode === "all" ? "active" : ""}">All Photos</button></div></div><div class="photos-scroll-content">${body}</div><section class="photos-gallery" tabindex="-1" hidden><header class="photos-viewer-toolbar"><button data-gallery-close class="photos-viewer-back" aria-label="Back to library">‹</button><div class="photos-viewer-copy"><strong class="photos-gallery-title"></strong><span><small class="photos-gallery-context"></small><small class="photos-gallery-counter"></small></span></div><button data-gallery-info aria-label="Show information" aria-pressed="false">i</button></header><div class="photos-gallery-stage"><button class="gallery-arrow gallery-prev" data-gallery-prev aria-label="Previous item">‹</button><div class="photos-gallery-media"></div><button class="gallery-arrow gallery-next" data-gallery-next aria-label="Next item">›</button></div><footer><div class="photos-gallery-filmstrip"></div></footer><aside class="photos-gallery-info" role="complementary" aria-label="Media information" hidden><header class="photos-info-windowbar"><strong>Info</strong><button type="button" data-info-close aria-label="Close information">×</button></header><div class="photos-info-content"></div></aside></section></main></div>`;
+    return `<div class="photos-app"><aside class="photos-nav"><div class="photos-nav-title"><img src="assets/icons/macos/photos.webp" alt=""><strong>Photos</strong></div><div class="sidebar-title">Library</div><button data-photo-collection="all" class="${activeCollection === "all" ? "active" : ""}"><span>▦</span>All Photos</button><button data-photo-collection="photos" class="${activeCollection === "photos" ? "active" : ""}"><span>▧</span>Photos</button><button data-photo-collection="videos" class="${activeCollection === "videos" ? "active" : ""}"><span>▶</span>Videos</button>${collectionButtons ? `<div class="sidebar-title collections-label">Collections</div>${collectionButtons}` : ""}</aside><main class="photos-library"><div class="photos-topbar"><div><h1>${escapeHtml(title)}</h1><small>${photos.length} ${photos.length === 1 ? "item" : "items"}${photos.length ? ` · newest first` : ""}</small></div><div class="photos-segmented" aria-label="Group photos by"><button data-photo-view="years" class="${viewMode === "years" ? "active" : ""}">Years</button><button data-photo-view="months" class="${viewMode === "months" ? "active" : ""}">Months</button><button data-photo-view="all" class="${viewMode === "all" ? "active" : ""}">All Photos</button></div></div><div class="photos-scroll-content">${body}</div><section class="photos-gallery" tabindex="-1" hidden><header class="photos-viewer-toolbar"><button data-gallery-close class="photos-viewer-back" aria-label="Back to library">‹</button><div class="photos-viewer-copy"><strong class="photos-gallery-title"></strong><span><small class="photos-gallery-context"></small><small class="photos-gallery-counter"></small></span></div><button data-gallery-info aria-label="Show information" aria-pressed="false">i</button></header><div class="photos-gallery-stage"><button class="gallery-arrow gallery-prev" data-gallery-prev aria-label="Previous item">‹</button><div class="photos-gallery-media"></div><button class="gallery-arrow gallery-next" data-gallery-next aria-label="Next item">›</button></div><footer><div class="photos-gallery-filmstrip"></div></footer><aside class="photos-gallery-info" role="complementary" aria-label="Media information" hidden><header class="photos-info-windowbar"><strong>Info</strong><button type="button" data-info-close aria-label="Close information">×</button></header><div class="photos-info-content"></div></aside></section></main></div>`;
   }
 
   function mediaTimestamp(media) {
@@ -1634,10 +1634,10 @@
       {handle:"@rizgoestomarket",description:"AI, GTM, Parker, and work-brain content",initials:"GT",url:"https://www.instagram.com/rizgoestomarket/"},
       {handle:"@rizzaheer",description:"Personal — friends and family",initials:"RZ",url:"https://www.instagram.com/rizzaheer/"}
     ];
-    return `<div class="instagram-shell"><div class="instagram-heading"><img src="assets/icons/macos/instagram.png?v=106" alt="Instagram"><h2>Choose an Instagram</h2><p>Different accounts for different parts of my life.</p></div><div class="account-list">${accounts.map((account)=>`<button type="button" class="account-row" data-external="${account.url}"><span class="account-avatar">${account.initials}</span><span><strong>${account.handle}</strong><small>${account.description}</small></span><span class="chevron">›</span></button>`).join("")}</div></div>`;
+    return `<div class="instagram-shell"><div class="instagram-heading"><img src="assets/icons/macos/instagram.webp" alt="Instagram"><h2>Choose an Instagram</h2><p>Different accounts for different parts of my life.</p></div><div class="account-list">${accounts.map((account)=>`<button type="button" class="account-row" data-external="${account.url}"><span class="account-avatar">${account.initials}</span><span><strong>${account.handle}</strong><small>${account.description}</small></span><span class="chevron">›</span></button>`).join("")}</div></div>`;
   }
 
-  function renderSafari(){return `<div class="safari-shell"><div class="safari-toolbar"><input class="safari-address" type="search" data-filter-links placeholder="Filter favorites" aria-label="Filter favorites"></div><div class="safari-page"><div class="safari-start"><img src="assets/icons/macos/rizvisions.png?v=106" alt=""><h1>Favorites</h1><p hidden data-no-links>No matching favorites</p><div class="safari-favorites">${[["Parker","assets/icons/macos/parker.png?v=106","https://heyparker.ai/"],["LinkedIn","assets/icons/linkedin.svg?v=1104","https://www.linkedin.com/in/riz-zaheer/"],["Instagram","assets/icons/macos/instagram.png?v=106","https://www.instagram.com/rizvisions/"],["Spotify","assets/icons/macos/spotify.png?v=106","https://open.spotify.com/user/riz002"],["TikTok",window.tiktokIcon,"https://www.tiktok.com/@riz.com"],["X","assets/icons/x.svg?v=1104","https://x.com/rizvisions"]].map(([label,icon,href])=>`<button data-external="${href}"><span><img src="${icon}" alt=""></span><strong>${label}</strong></button>`).join("")}</div><section class="safari-reading"><div><span>READING LIST</span><strong>The internet home of Riz Zaheer</strong><p>Work, photos, projects, notes, music, and the weird archive still to come.</p></div><button data-app="about">Open About Riz</button></section></div></div></div>`;}
+  function renderSafari(){return `<div class="safari-shell"><div class="safari-toolbar"><input class="safari-address" type="search" data-filter-links placeholder="Filter favorites" aria-label="Filter favorites"></div><div class="safari-page"><div class="safari-start"><img src="assets/icons/macos/rizvisions.webp" alt=""><h1>Favorites</h1><p hidden data-no-links>No matching favorites</p><div class="safari-favorites">${[["Parker","assets/icons/macos/parker.webp","https://heyparker.ai/"],["LinkedIn","assets/icons/linkedin.svg?v=1104","https://www.linkedin.com/in/riz-zaheer/"],["Instagram","assets/icons/macos/instagram.webp","https://www.instagram.com/rizvisions/"],["Spotify","assets/icons/macos/spotify.webp","https://open.spotify.com/user/riz002"],["TikTok",window.tiktokIcon,"https://www.tiktok.com/@riz.com"],["X","assets/icons/x.svg?v=1104","https://x.com/rizvisions"]].map(([label,icon,href])=>`<button data-external="${href}"><span><img src="${icon}" alt=""></span><strong>${label}</strong></button>`).join("")}</div><section class="safari-reading"><div><span>READING LIST</span><strong>The internet home of Riz Zaheer</strong><p>Work, photos, projects, notes, music, and the weird archive still to come.</p></div><button data-app="about">Open About Riz</button></section></div></div></div>`;}
 
 
 
@@ -1674,7 +1674,7 @@
     </div>
     <form class="terminal-input-row" data-terminal-form><span class="terminal-prompt">riz@rizvisions ~ %</span><input class="terminal-input" autocomplete="off" spellcheck="false" placeholder="type a question or command" aria-label="Terminal input"></form>
   </div>`;}
-  function renderTrash(){return `<div class="empty-state"><div><img src="assets/icons/macos/trash.png?v=106" alt="Trash"><h2>Trash is Empty</h2><p>Old domains, failed ideas, embarrassing drafts, and abandoned businesses will eventually live here.</p></div></div>`;}
+  function renderTrash(){return `<div class="empty-state"><div><img src="assets/icons/macos/trash.webp" alt="Trash"><h2>Trash is Empty</h2><p>Old domains, failed ideas, embarrassing drafts, and abandoned businesses will eventually live here.</p></div></div>`;}
 
   function renderProject(project, projectId) {
     return `<div class="project-environment"><nav class="project-nav"><button class="mac-button" data-back-work>‹ Selected Work</button>${projectId==="parker"?'<button class="mac-button" data-external="https://heyparker.ai/">Visit Parker ↗</button>':""}</nav><header class="project-folder-header" style="--project:${project.color}"><div><span>${project.eyebrow}</span><h1>${project.title}</h1><p>${project.description}</p></div><div class="project-facts">${project.facts.map((fact) => `<div>${fact}</div>`).join("")}</div></header></div>`;

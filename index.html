@@ -115,16 +115,16 @@
     }
   </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/photos.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/messages.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/safari.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/spotify.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/rizvisions.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/folder.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/settings.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/instagram.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/parker.png?v=106">
-  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/notes.png?v=106">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/photos.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/messages.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/safari.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/spotify.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/rizvisions.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/folder.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/settings.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/instagram.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/parker.webp">
+  <link rel="preload" as="image" media="(max-width:760px)" href="assets/icons/macos/notes.webp">
   <title>RIZVISIONS</title>
   <meta property="og:title" content="RIZVISIONS" />
   <meta property="og:site_name" content="RIZVISIONS" />
@@ -292,10 +292,17 @@
 
   // Both paints share one optical pass and the same clock mask.
   function renderSatin(ctx,canvas,w,h){
-      // Three box passes approximate Satin's 3.2 x 17 CSS px Gaussian.
-      // Average every row before refraction so thin white strokes never
-      // turn into entire columns when Safari changes the viewport height.
-      const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+      // The initial film is smooth over 3.2 x 17.2 CSS pixels. Halve in
+      // stages so even a one-pixel stroke contributes on every browser.
+      // Keep the final refraction at full horizontal resolution.
+      const cols=Math.ceil(w/2),rows=Math.ceil(h/8);
+      const small=document.createElement('canvas');
+      small.width=cols;small.height=rows*4;
+      const g=small.getContext('2d',{willReadFrequently:true});
+      g.drawImage(ctx.canvas,0,0,cols,rows*4);
+      g.drawImage(small,0,0,cols,rows*4,0,0,cols,rows*2);
+      g.drawImage(small,0,0,cols,rows*2,0,0,cols,rows);
+      const data=g.getImageData(0,0,cols,rows).data;
       const scratch=new Uint8ClampedArray(data.length);
       function blur(src,dst,length,lines,step,stride,radius){
         const count=2*radius+1;
@@ -312,13 +319,11 @@
         }
       }
       for(let pass=0;pass<3;pass++){
-        blur(data,scratch,w,h,4,w*4,pass===0?2:3);
-        blur(scratch,data,h,w,w*4,4,pass===0?16:17);
+        blur(data,scratch,cols,rows,4,cols*4,1);
+        blur(scratch,data,rows,cols,cols*4,4,pass===0?1:2);
       }
-      // Bake the original Satin field, saturation and soft-light blend once.
-      // The compositor only moves the resulting bitmap during the gesture.
-      canvas.width=w;canvas.height=h;
-      const out=canvas.getContext('2d'),frame=out.createImageData(w,h);
+      small.width=w;small.height=rows;
+      const frame=g.createImageData(w,rows);
       const dest=frame.data,ribs=Math.round(w/13);
       const field=Array.from({length:w},(_,x)=>{
         const a=2*Math.PI*(x+.5)*ribs/w;
@@ -327,14 +332,14 @@
           shine:(light>dark?1:-1)*Math.abs(58*light-30*dark)/255};
       });
       const rgb=new Float32Array(3);
-      for(let y=0;y<h;y++){
-        const v=(y+.5)/h,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
+      for(let y=0;y<rows;y++){
+        const v=(y+.5)/rows,strength=Math.min(1,v*14,(1-v)*13)*(1-.38*v);
         for(let x=0;x<w;x++){
           const {dx,dy,shine}=field[x],i=4*(y*w+x);
-          const u=Math.max(0,Math.min(w-1,x+dx*strength));
-          const t=Math.max(0,Math.min(h-1,y+dy*strength));
+          const u=Math.max(0,Math.min(cols-1,(x+.5+dx*strength)*cols/w-.5));
+          const t=Math.max(0,Math.min(rows-1,y+dy*strength*rows/h));
           const left=Math.floor(u),top=Math.floor(t),fx=u-left,fy=t-top;
-          const p=4*(top*w+left),q=p+(left<w-1?4:0),row=top<h-1?w*4:0;
+          const p=4*(top*cols+left),q=p+(left<cols-1?4:0),row=top<rows-1?cols*4:0;
           for(let c=0;c<3;c++){
             rgb[c]=((1-fy)*(data[p+c]*(1-fx)+data[q+c]*fx)+
               fy*(data[p+row+c]*(1-fx)+data[q+row+c]*fx))/255;
@@ -349,7 +354,9 @@
           dest[i+3]=255;
         }
       }
-      out.putImageData(frame,0,0);
+      g.putImageData(frame,0,0);
+      canvas.width=w;canvas.height=h;
+      canvas.getContext('2d').drawImage(small,0,0,w,h);
   }
   // A widget opts in with data-frost. Its aperture travels with the pane while the texture stays put.
   function frostWidgets(lock,scene){
@@ -551,7 +558,7 @@
     }
   </script>
   <link rel="stylesheet" onerror="retryStyle(this)" href="styles.css?v=sharedRim1" />
-  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=liveTile11">
+  <link rel="stylesheet" onerror="retryStyle(this)" href="phone.css?v=liveTile12">
 
   <style>
     #satinClip,#satinOptic,#satinReveal{display:contents}
@@ -584,14 +591,14 @@
     <span class="desk-sheet ready preroll">
     <span class="desk-date"></span>
     <span class="desk-digits" data-frost><i class="frostWindow"></i></span>
-    <span class="desk-login"><img src="assets/icons/macos/rizvisions.png" alt="" draggable="false"><strong>Rizvisions</strong><small>Click to enter</small></span>
+    <span class="desk-login"><img src="assets/icons/macos/rizvisions.webp" alt="" draggable="false"><strong>Rizvisions</strong><small>Click to enter</small></span>
     <i class="rim"></i></span>
   </button>
   <div id="os" class="os" data-wallpaper="grid">
     <header class="menu-bar" aria-label="Menu bar">
       <div class="menu-left">
         <button class="brand-menu menu-trigger" data-menu="riz-menu" aria-label="Rizvisions menu">
-          <img width="24" height="24" src="assets/icons/macos/rizvisions.png" alt="" draggable="false" />
+          <img width="24" height="24" src="assets/icons/macos/rizvisions.webp" alt="" draggable="false" />
         </button>
         <span class="active-app-name" id="activeAppName">Rizvisions</span>
         <button class="menu-trigger" data-menu="file-menu">File</button>
@@ -674,36 +681,36 @@
 
       <div class="desktop-icons" id="desktopIcons" aria-label="Desktop items">
         <button class="desktop-item" data-id="about" data-app="about" data-dock-key="about" style="--x: 38%; --y: 23.5%;">
-          <span class="icon-frame icon-rizvisions"><img src="assets/icons/macos/rizvisions.png" alt="" draggable="false" /></span>
+          <span class="icon-frame icon-rizvisions"><img src="assets/icons/macos/rizvisions.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">About Riz</span>
         </button>
         <button class="desktop-item" data-id="work" data-app="work" data-dock-key="work" style="--x: 46%; --y: 23.5%;">
-          <span class="icon-frame icon-folder"><img src="assets/icons/macos/folder.png" alt="" draggable="false" /></span>
+          <span class="icon-frame icon-folder"><img src="assets/icons/macos/folder.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Selected Work</span>
         </button>
         <button class="desktop-item" data-id="settings" data-app="settings" data-dock-key="settings" style="--x: 54%; --y: 23.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/settings.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/settings.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">System Settings</span>
         </button>
         <button class="desktop-item" data-id="messages" data-app="messages" data-dock-key="messages" style="--x: 62%; --y: 23.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/messages.png" alt="" draggable="false" /><span class="notification-badge">1</span></span>
+          <span class="icon-frame"><img src="assets/icons/macos/messages.webp" alt="" draggable="false" /><span class="notification-badge">1</span></span>
           <span class="desktop-label">Message Riz</span>
         </button>
 
         <button class="desktop-item" data-id="photos" data-app="photos" data-dock-key="photos" style="--x: 38%; --y: 40.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/photos.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/photos.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Photos</span>
         </button>
         <button class="desktop-item" data-id="instagram" data-app="instagram" data-dock-key="instagram" style="--x: 46%; --y: 40.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/instagram.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/instagram.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Instagram</span>
         </button>
         <button class="desktop-item" data-id="safari" data-app="safari" data-dock-key="safari" style="--x: 54%; --y: 40.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/safari.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/safari.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Safari</span>
         </button>
         <button class="desktop-item" data-id="parker" data-app="parker" data-dock-key="parker" style="--x: 62%; --y: 40.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/parker.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/parker.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Parker</span>
         </button>
 
@@ -712,15 +719,15 @@
           <span class="desktop-label">TikTok</span>
         </button>
         <button class="desktop-item" data-id="notes" data-app="notes" data-dock-key="notes" style="--x: 46%; --y: 57.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/notes.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/notes.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Notes</span>
         </button>
         <button class="desktop-item" data-id="terminal" data-app="terminal" data-dock-key="terminal" style="--x: 54%; --y: 57.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/terminal.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/terminal.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Terminal</span>
         </button>
         <button class="desktop-item" data-id="spotify" data-app="spotify" data-dock-key="spotify" style="--x: 62%; --y: 57.5%;">
-          <span class="icon-frame"><img src="assets/icons/macos/spotify.png" alt="" draggable="false" /></span>
+          <span class="icon-frame"><img src="assets/icons/macos/spotify.webp" alt="" draggable="false" /></span>
           <span class="desktop-label">Spotify</span>
         </button>
       </div>
@@ -792,8 +799,8 @@
           <p>The desktop is awake.</p>
         </section>
         <section class="nc-shortcuts liquid-widget">
-          <button type="button" data-app="photos"><img src="assets/icons/macos/photos.png" alt=""><span><strong>Photos</strong><small>Open the visual archive</small></span></button>
-          <button type="button" data-app="parker"><img src="assets/icons/macos/parker.png" alt=""><span><strong>Parker</strong><small>What I’m working on</small></span></button>
+          <button type="button" data-app="photos"><img src="assets/icons/macos/photos.webp" alt=""><span><strong>Photos</strong><small>Open the visual archive</small></span></button>
+          <button type="button" data-app="parker"><img src="assets/icons/macos/parker.webp" alt=""><span><strong>Parker</strong><small>What I’m working on</small></span></button>
         </section>
       </aside>
 
@@ -837,8 +844,8 @@
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=liveTile11"></script>
+  <script src="phone.js?v=liveTile12"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=widgetField9"></script>
+  <script src="app.js?v=widgetField10"></script>
 </body>
 </html>
