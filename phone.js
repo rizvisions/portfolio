@@ -198,111 +198,85 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   const feature=q('#feature'),systemMotion=matchMedia('(prefers-reduced-motion:reduce)');
   const reduced={get matches(){return systemMotion.matches}};
   const autoPicks=()=>localStorage.getItem('autoPicks')!=='0';
-  let picks=[],slot=-1,shown=null,loading=false;
+  let desktopPicks=[],picks=[],slot=-1,shown=null,loading=false;
   let ticket=0,swiping=false,rotating=false,mirror=null;
   const currentFrameNode=()=>feature.querySelector(':scope > :not(.departing,.incoming)');
-  const playable=()=>!document.hidden&&!page&&!reduced.matches&&!navigator.connection?.saveData;
-  function playback(){
-    const v=feature.querySelector('video');
-    if(!v)return;
-    if(!playable()||locked()&&!autoPicks())v.pause();
-    else v.play().catch(()=>{});
+  let rotationTimer,warmTimer,prepared;
+  const posterFor=m=>widgetPoster(m.poster,m.type,m.src);
+  function stillFor(item){
+    const src=posterFor(item);
+    if(!src)return null;
+    if(prepared?.src===src&&!prepared.image.isConnected&&!prepared.image.className)return prepared.image;
+    const early=window.firstPocketPhoto;
+    window.firstPocketPhoto=null;
+    const image=early?.src===src?early:widgetImage(src);
+    prepared={src,image};
+    return image;
+  }
+  function armRotation(){
+    clearTimeout(rotationTimer);clearTimeout(warmTimer);
+    if(document.hidden||page||swiping||!picks.length)return;
+    if(shown&&(!autoPicks()||reduced.matches||picks.length<2))return;
+    // The dwell time belongs to the displayed still, never to the network.
+    warmTimer=setTimeout(()=>{
+      const image=stillFor(picks[(slot+1)%picks.length]);
+      image?.decode().catch(()=>{});
+    },9000);
+    rotationTimer=setTimeout(()=>rotate(),12000);
   }
   function select(item,node){
-    const previous=currentFrameNode();
-    const first=!previous;
-    let outgoing=previous;
-    if(previous?.tagName==='VIDEO'){
-      previous.pause();
-      outgoing=null;
-      if(!locked()&&node&&previous.readyState>=2&&!reduced.matches){
-        const still=document.createElement('canvas');
-        still.width=still.height=320;
-        const w=previous.videoWidth,h=previous.videoHeight,a=Math.min(w,h);
-        still.getContext('2d').drawImage(previous,(w-a)/2,(h-a)/2,a,a,0,0,320,320);
-        outgoing=still;
-      }
-    }
+    const outgoing=currentFrameNode();
     shown=item;slot=picks.indexOf(item);
     feature.setAttribute('aria-label',item?'Open '+item.displayName:'Photos');
     feature.classList.toggle('clip',item?.type==='video');
     feature.replaceChildren(...(node?[node]:[]));
     mirror?.(true);
-    playback();
     if(!node||locked()||reduced.matches)return;
-    // Keep the outgoing pixels until the new, decoded frame covers them.
-    if(first)feature.animate([{opacity:0},{opacity:1}],{duration:460,easing:'ease-out'});
-    else if(outgoing){
+    if(outgoing){
       const old=outgoing.cloneNode(true);
-      if(old.tagName==='CANVAS')old.getContext('2d').drawImage(outgoing,0,0);
       old.className='departing';old.setAttribute('aria-hidden','true');
       feature.append(old);
       const fade=old.animate([{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out'});
       fade.finished.then(()=>old.remove(),()=>old.remove());
     }
   }
-  function loadFrame(item){
-    // Only one candidate is prepared at a time. Never commit a broken
-    // frame or let an old download overwrite a newer gesture.
-    const video=item.type==='video';
-    const urls=video?[...(playable()||!item.poster?[item.src]:[]),item.poster]:[item.poster,item.src];
-    return (async()=>{
-      for(const src of new Set(urls.filter(Boolean))){
-        const movie=video&&src===item.src;
-        const early=window.firstPocketPhoto;
-        window.firstPocketPhoto=null;
-        const reuse=!movie&&early?.src===src;
-        const el=movie?document.createElement('video'):reuse?early:new Image();
-        if(movie){el.muted=true;el.playsInline=true;el.loop=true;el.preload='auto'}
-        else{el.alt='';el.fetchPriority=shown?'auto':'high'}
-        try{
-          await new Promise((resolve,reject)=>{
-            const timer=setTimeout(reject,5000);
-            const end=fn=>()=>{clearTimeout(timer);fn()};
-            el.onerror=end(reject);
-            if(movie)el.onloadeddata=end(resolve);else el.onload=end(resolve);
-            if(reuse){
-              if(el.complete)end(el.naturalWidth?resolve:reject)();
-            }else el.src=src;
-          });
-          el.onerror=el.onload=el.onloadeddata=null;
-          if(!movie)await el.decode();
-          return el;
-        }catch{
-          el.onerror=el.onload=el.onloadeddata=null;
-          el.removeAttribute('src');if(movie)el.load();
-        }
-      }
-    })();
+  async function loadFrame(item){
+    const image=stillFor(item);
+    if(!image)return;
+    if(image===window.paintedStill&&image.naturalWidth)return image;
+    let timer;
+    try{
+      await Promise.race([image.decode(),new Promise((_,fail)=>timer=setTimeout(fail,4000))]);
+      return image;
+    }catch{
+      if(image===prepared?.image)prepared=null;
+    }finally{clearTimeout(timer)}
   }
   async function rotate(manual=false,dir=1){
     if(!picks.length||swiping||rotating&&!manual)return;
     const key=++ticket;
     rotating=true;
     try{
-      const photo=picks.findIndex(m=>m.type!=='video');
-      const start=shown?slot+dir:photo>=0?photo:Math.max(0,picks.findIndex(m=>m.poster));
-      for(let n=0;n<picks.length;n++){
-        const item=picks[(start+n*dir+picks.length)%picks.length];
+      for(let n=1;n<=picks.length;n++){
+        const item=picks[(slot+n*dir+picks.length)%picks.length];
         if(item===shown)continue;
         const frame=await loadFrame(item);
         if(key!==ticket||swiping)return;
         if(!frame)continue;
-        if(shown&&!manual&&(!autoPicks()||page||document.hidden))return;
+        if(shown&&(page||document.hidden||!manual&&(!autoPicks()||reduced.matches)))return;
         select(item,frame);
         return;
       }
-    }finally{if(key===ticket)rotating=false}
+    }finally{
+      if(key===ticket){rotating=false;armRotation()}
+    }
   }
-  setInterval(()=>{
-    if(!document.hidden&&!page&&!swiping&&!loading&&
-       (!shown||autoPicks()&&!reduced.matches&&picks.length>1))rotate();
-  },12000);
   document.addEventListener('visibilitychange',()=>{
-    playback();
+    armRotation();
     if(!document.hidden)refreshPicks();
   });
-  root.addEventListener('change',e=>{if(e.target.dataset.pref==='autoPicks')playback()});
+  systemMotion.addEventListener('change',armRotation);
+  root.addEventListener('change',e=>{if(e.target.dataset.pref==='autoPicks')armRotation()});
   const clock=q('.p-clock');
   const face=document.createElement('span'),dateCard=document.createElement('span');
   face.className='timeFace';face.append(...clock.childNodes);
@@ -322,7 +296,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       if(!e.isPrimary||moving||button===feature&&picks.length<2)return;
       if(button===feature){
         if(!shown||swiping)return;
-        swiping=true;++ticket;rotating=false;
+        swiping=true;++ticket;rotating=false;armRotation();
       }
       owner=e.pointerId;button.querySelectorAll('.departing').forEach(n=>n.remove());
       start=e.clientY;suppress=false;button.setPointerCapture(e.pointerId);
@@ -340,14 +314,12 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         if(button===clock)next=(front===face?dateCard:face).cloneNode(true);
         else{
           const item=picks[(slot+dir+picks.length)%picks.length];
-          const video=item.type==='video'&&!item.poster;
-          next=document.createElement(video?'video':'img');
-          if(video){next.muted=true;next.playsInline=true;next.preload='auto'}
-          next.src=video?item.src:item.poster||item.src;
+          next=stillFor(item);
+          if(!next)return;
         }
         next.classList.add('incoming');button.append(next);
       }
-      if(button===feature&&!(next.tagName==='VIDEO'?next.readyState>=2:next.naturalWidth)){
+      if(button===feature&&!next.naturalWidth){
         next.style.transform='translateY('+(dir*100)+'%)';
         front.style.transform='';return;
       }
@@ -357,9 +329,9 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     };
     button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{
       if(owner!==e.pointerId||start==null)return;
-      if(button===feature)swiping=false;
+      if(button===feature){swiping=false;armRotation()}
       const requested=e.type==='pointerup'&&Math.abs(e.clientY-start)>20;
-      const ready=button===clock||(next?.tagName==='VIDEO'?next.readyState>=2:next?.naturalWidth);
+      const ready=button===clock||next?.naturalWidth;
       const commit=requested&&ready;
       if(requested&&next&&!ready)rotate(true,dir);
       start=null;if(!next)return;
@@ -378,7 +350,6 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
           feature.setAttribute('aria-label','Open '+shown.displayName);
           feature.classList.toggle('clip',shown.type==='video');
           next.classList.remove('incoming');next.style.transform='';feature.replaceChildren(next);
-          if(next.tagName==='VIDEO'){next.loop=true;playback()}
         }
         const active=button===clock?(front===face?dateCard:face):next;
         animate(active,[{transform:to},{transform:'none'}],225);
@@ -426,7 +397,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       case 'spotify':return renderSpotify().replace('utm_source=generator','theme=0&utm_source=generator');
       case 'safari':return renderSafari();
       case 'photos':
-        return title('Photos')+'<div class="p-filters">'+['all','photos','videos',...(picks.length?['desktop']:[])].map((f,i)=>'<button aria-pressed="'+(filter===f)+'" data-filter="'+f+'">'+['All Photos','Photos','Videos','Desktop'][i]+'</button>').join('')+'</div>'+tiles(filter==='desktop'?picks:photosForCollection(filter));
+        return title('Photos')+'<div class="p-filters">'+['all','photos','videos',...(desktopPicks.length?['desktop']:[])].map((f,i)=>'<button aria-pressed="'+(filter===f)+'" data-filter="'+f+'">'+['All Photos','Photos','Videos','Desktop'][i]+'</button>').join('')+'</div>'+tiles(filter==='desktop'?desktopPicks:photosForCollection(filter));
       case 'view':return gallery();
     }
   }
@@ -442,8 +413,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
         artwork.some(img=>!img.naturalWidth))return;
     calibrate();
     const optic=q('#pocketOptic'),field=q('#pocketField'),wall=q('#wall');
-    // Do not even clone the media subtree. Cloning a video can initiate
-    // a second request and promoting it can invalidate the whole SVG.
+    // The widget has its own cropped blur. Keep it out of the full-screen filter.
     function controls(el){
       const copy=el.cloneNode(false);
       if(el!==feature)for(const child of el.childNodes)copy.append(controls(child));
@@ -472,7 +442,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     const ctx=canvas.getContext('2d');
     const source=document.createElement('canvas');
     const raster=source.getContext('2d',{willReadFrequently:true});
-    let node,frameId,videoId,fadeId,prior,start,duration,rect,grooves;
+    let node,fadeId,prior,start,duration,rect,grooves;
     function layoutField(){
       const w=feature.clientWidth,h=feature.clientHeight;
       if(!w||!h){rect=null;surfaceTile.hidden=true;return}
@@ -501,11 +471,11 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     function render(){
       if(!node||!rect)return;
-      const w=node.videoWidth||node.naturalWidth,h=node.videoHeight||node.naturalHeight,a=Math.min(w,h);
-      if(!a||node.tagName==='VIDEO'&&node.readyState<2)return;
+      const w=node.naturalWidth,h=node.naturalHeight,a=Math.min(w,h);
+      if(!a)return;
       // Rasterize the crop into a square before compressing it. WebKit
       // can apply the destination scale twice to a directly drawn SVG.
-      if(node.tagName==='VIDEO'||!source.width){
+      if(!source.width){
         const side=Math.min(360,a);
         if(source.width!==side)source.width=source.height=side;
         const scale=side/a;
@@ -521,13 +491,8 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       ctx.drawImage(source,...rect);
       ctx.globalAlpha=1;
     }
-    function stopVideo(){
-      cancelAnimationFrame(frameId);cancelAnimationFrame(fadeId);
-      if(videoId!=null)node.cancelVideoFrameCallback?.(videoId);
-      frameId=videoId=fadeId=null;
-    }
     mirror=(transition=false)=>{
-      stopVideo();
+      cancelAnimationFrame(fadeId);fadeId=null;
       const next=currentFrameNode();
       duration=transition&&!reduced.matches?(node?320:460):0;
       prior=null;
@@ -541,29 +506,6 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       if(!surfaceTile.isConnected)field.append(surfaceTile);
       start=performance.now();
       layoutField();
-      if(node.tagName!=='VIDEO')return;
-      // A 24 fps clip needs only 24 copies per second even at 120 Hz.
-      // Keep a playback-clock fallback for covered WebKit players that
-      // stop delivering frame callbacks, including during a drag.
-      let last=-1,delivered=-Infinity;
-      function present(){
-        if(next!==node)return;
-        videoId=next.requestVideoFrameCallback(present);
-        delivered=performance.now();
-        if(document.hidden||fadeId||next.readyState<2)return;
-        last=next.currentTime;
-        render();
-      }
-      function watch(){
-        if(next!==node)return;
-        frameId=requestAnimationFrame(watch);
-        if(document.hidden||fadeId||performance.now()-delivered<75||
-            next.readyState<2||next.currentTime===last)return;
-        last=next.currentTime;
-        render();
-      }
-      if(next.requestVideoFrameCallback)videoId=next.requestVideoFrameCallback(present);
-      frameId=requestAnimationFrame(watch);
     };
     mirror();
     const sync=()=>{copy.scrollTop=home.scrollTop;copy.scrollLeft=home.scrollLeft};
@@ -583,7 +525,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     sheet.classList.add('livePocket');
     return ()=>{
-      stopVideo();node=null;mirror=null;resize.disconnect();
+      cancelAnimationFrame(fadeId);fadeId=null;node=null;mirror=null;resize.disconnect();
       surfaceTile.remove();copy.remove();backdrop.replaceWith(wall);
       stage.classList.remove('livePocket');sheet.classList.remove('livePocket');
     };
@@ -630,7 +572,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
       tile(q('.p-clock'),sky,null,26);
       const photo=feature.querySelector('img');
-      if(photo?.naturalWidth&&photo.crossOrigin)tile(feature,null,photo,26);
+      if(photo?.naturalWidth&&photo.crossOrigin)tile(feature,null,photo,.22*feature.clientWidth);
       tile(q('.p-dock'),colors.getPropertyValue('--dock-glass-top'),null,36);
       for(const button of tilesById.values()){
         const art=button.firstElementChild;
@@ -704,11 +646,11 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       pocketClip.firstElementChild.style.transform='';
       touch.remove();root.classList.remove('locked');home.inert=!!page;
       tick();dateLabel();
-      opening=false;playback();
+      opening=false;
     }
     if(returning){
       try{disposeGlass=makePane(lock)}catch{lock.classList.remove('reeded')}
-      activateLive(lock);playback();
+      activateLive(lock);
     }
     window.bindRise(touch,lock,reduced,()=>{
       opening=true;clearInterval(timer);sessionStorage.setItem('pocket-open','1');pulse();
@@ -839,7 +781,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
   function draw(){
     clearTimeout(single);panX=panY=0;zoom=1;
     home.inert=!!page;fitMessages();
-    playback();
+    armRotation();
     const start=currentFrame();
     resetCard();
     if(!page){
@@ -928,7 +870,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
     }
     if(relock&&!page){
       relock=false;sessionStorage.removeItem('pocket-open');
-      feature.querySelector('video')?.pause();
+      armRotation();
       resetCard();clearArtwork();stage.getAnimations().forEach(a=>a.cancel());depthEffect(0);
       pane.hidden=true;pane.inert=true;body.replaceChildren();tint(false);
       tick();dateLabel();disposeGlass=null;
@@ -970,7 +912,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
 
     if(b===feature){
       if(!shown)return go('photos');
-      list=picks;index=list.indexOf(shown);if(index<0)index=0;
+      list=desktopPicks.length?desktopPicks:photosForCollection('all');index=list.findIndex(m=>m.id===shown.id);if(index<0)index=0;
       return go('view');
     }
     if(b.id==='grab'){
@@ -1148,25 +1090,31 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       CONTENT.mediaError=false;CONTENT.mediaLoading=true;
       if(page==='photos')draw();
     }
-    if(window.pocketSDK){
-      const ready=await Promise.race([window.pocketSDK,new Promise(done=>setTimeout(done,7000))]);
-      if(!ready)window.pocketSDK.then(()=>{if(!loading&&!picks.length)loadMedia()});
+    if(!window.RIZVISIONS_SUPABASE){
+      const ready=await Promise.race([window.libraryConfig,new Promise(done=>setTimeout(done,7000))]);
+      if(!ready)window.libraryConfig.then(()=>{if(!loading&&!picks.length)loadMedia()});
     }
     const ok=await discoverMediaLibrary(background);
     loading=false;checked=Date.now();
     if(background&&(!ok||swiping||page))return;
-    const desktop=(CONTENT.desktopPhotos||[]).filter(m=>m.src);
-    const next=desktop.length?desktop:photosForCollection('all').filter(m=>m.src);
+    desktopPicks=(CONTENT.desktopPhotos||[]).filter(m=>m.src);
+    // The full gallery retains every item. A posterless video must never
+    // start a decoder or hold up the rotation just to obtain a thumbnail.
+    const next=(desktopPicks.length?desktopPicks:photosForCollection('all')).filter(m=>m.src&&posterFor(m));
     const same=(a,b)=>a&&b&&a.id===b.id&&a.src===b.src&&a.poster===b.poster&&a.type===b.type;
     if(background&&next.length===picks.length&&next.every((item,i)=>same(item,picks[i])&&item.displayName===picks[i].displayName))return;
-    ++ticket;rotating=false;
+    ++ticket;rotating=false;prepared=null;
+    clearTimeout(rotationTimer);clearTimeout(warmTimer);
     picks=next;
     slot=picks.findIndex(item=>same(item,shown));
     if(slot>=0){
-      shown=picks[slot];feature.setAttribute('aria-label','Open '+shown.displayName);
+      shown=picks[slot];feature.setAttribute('aria-label','Open '+shown.displayName);armRotation();
     }else{
       if(shown)select(null,null);
-      if(picks.length)rotate();
+      if(picks.length)await rotate();
+      window.paintedStill=null;
+      window.firstStill=null;
+      window.firstPocketPhoto=null;
     }
     if(!background&&(page==='photos'||page==='job'||projects[page]))draw();
   }
@@ -1182,13 +1130,16 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       view.append(retry);
     }
   },true);
-  async function reveal(){
+  async function reveal(initialMedia){
     document.querySelector('#firstPaint')?.parentElement.remove();
     delete document.documentElement.dataset.boot;
     if(!locked())return;
     const initialLock=lock,surface=lock.parentElement;
     const active=()=>lock===initialLock&&initialLock.isConnected&&!opening;
-    await Promise.race([decoded,new Promise(done=>setTimeout(done,850))]);
+    // A decoded starter must be attached to the real launcher before the
+    // initial film fades out. Do not hold input or wait on a failed feed.
+    const ready=window.paintedStill?Promise.all([initialMedia,decoded]):decoded;
+    await Promise.race([ready,new Promise(done=>setTimeout(done,850))]);
     await surface.waitForRest();
     if(!active())return;
     try{disposeGlass=makePane(initialLock)}catch{if(!initialLock.querySelector('.glassFilm'))initialLock.classList.remove('reeded')}
@@ -1199,8 +1150,7 @@ window.startPocket = function ({calibrate, CONTENT, state, setWallpaper, discove
       if(active()&&!initialLock.classList.contains('livePocket'))activateLive(initialLock);
     }
   }
-  reveal();
-  loadMedia();
+  reveal(loadMedia());
   if('serviceWorker' in navigator && (navigator.standalone||matchMedia('(display-mode: standalone)').matches)){
     navigator.serviceWorker.register('./phone-worker.js').catch(()=>{});
   }

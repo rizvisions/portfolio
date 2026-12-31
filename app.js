@@ -1813,14 +1813,14 @@
   async function discoverMediaLibrary(background=false) {
     CONTENT.mediaError=false;
     const config = window.RIZVISIONS_SUPABASE;
-    if (!config || !window.supabase?.createClient) {
+    if (!config) {
       CONTENT.mediaError = true;
       CONTENT.mediaLoading = false;
       refreshMediaSurfaces();
       return;
     }
     try {
-      const {publicClient,mediaResult,placementResult,error} = await (window.firstPocketLibrary || window.requestLibrary(config));
+      const {mediaResult,placementResult,error} = await (window.firstPocketLibrary || window.requestLibrary(config));
       window.firstPocketLibrary=null;
       if(error)throw error;
 
@@ -1831,15 +1831,14 @@
         placementsByMedia.set(entry.media_id, list);
       });
 
-      const getUrl = (path) => path ? publicClient.storage.from(config.bucket).getPublicUrl(path).data.publicUrl : "";
       const allMedia = (Array.isArray(mediaResult.data) ? mediaResult.data : []).map((row, index) => {
         const placements = placementsByMedia.get(row.id) || [];
         return {
           id: row.id,
           type: row.media_type,
           mimeType: row.mime_type,
-          src: getUrl(row.storage_path),
-          poster: getUrl(row.poster_path),
+          src: publicMediaURL(row.storage_path),
+          poster: publicMediaURL(row.poster_path),
           storagePath: row.storage_path,
           displayName: row.display_name || row.filename,
           filename: row.filename,
@@ -1851,7 +1850,7 @@
           height: Number(row.height) || null,
           duration: Number(row.duration_seconds) || null,
           aspectRatio: Number(row.width) > 0 && Number(row.height) > 0 ? Number(row.width) / Number(row.height) : null,
-          sortOrder: Number(row.sort_order) || index,
+          sortOrder: Number(row.sort_order ?? index),
           createdAt: row.created_at,
           capturedAt: row.captured_at || row.created_at,
           cameraMake: row.camera_make || row.metadata?.cameraMake || "",
@@ -1890,7 +1889,7 @@
         x: entry.desktop_x == null ? null : Number(entry.desktop_x),
         y: entry.desktop_y == null ? null : Number(entry.desktop_y),
         rotation: Number(entry.desktop_rotation) || 0,
-        placementSortOrder: Number(entry.sort_order) || item.sortOrder
+        placementSortOrder: Number(entry.sort_order ?? item.sortOrder)
       }))).sort((a, b) => a.placementSortOrder - b.placementSortOrder || a.sortOrder - b.sortOrder).slice(0, 10).map((item, index) => ({
         ...item,
         x: item.x ?? defaults[index % defaults.length].x,
@@ -2216,7 +2215,7 @@
 
   function init(){
     setupSatin();
-    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.pocketSDK.then(()=>discoverMediaLibrary());
+    setWallpaper(state.wallpaper,false);renderDesktopPhotos();applyIconLayout();applyDisplayState();renderDock();updateClockAndCalendar();bindEvents();playFocusIntro();window.libraryConfig.then(()=>discoverMediaLibrary());
     dock.classList.toggle("no-magnify",!state.dockMagnification);
     setInterval(updateClockAndCalendar,30000);
   }
@@ -2225,8 +2224,9 @@
   const mobile = window.isTabletOS || phone.matches || location.search === "?phone";
   if (!window.isTabletOS && location.search !== "?phone") phone.addEventListener("change", () => location.reload());
   if (mobile) {
-    window.startPocket({calibrate, CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
+    const start=()=>window.startPocket({calibrate, CONTENT, state, setWallpaper, discoverMediaLibrary, photosForCollection,
       projectDefinitions, DOCK_CATALOG, renderNotes, wireNotesApp, renderMessages, wireMessages,
       renderInstagram, renderSpotify, renderSafari, escapeHtml});
+    if(window.lockPaint)window.lockPaint.then(start,start);else start();
   } else init();
 })();
