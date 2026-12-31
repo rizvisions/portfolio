@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <link rel="preconnect" href="https://ncnqhgkdtmekbeeziqtv.supabase.co" crossorigin>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f2f2f2" />
   <style>
@@ -35,6 +36,12 @@
 #firstPaint>time canvas,#lock>time canvas{display:block;width:100%;height:100%}
 #firstPaint>span,:is(#os,#unlockSurface) #lock>span{font:550 clamp(17px,5.4cqw,24px)/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em}
 @media(max-height:490px){#firstPaint>time,:is(#os,#unlockSurface) #lock>time{width:55%;height:46dvh}}
+    html[data-boot="lock"] #firstPaint.awaiting{background:var(--wake-edge,var(--boot));opacity:.36}
+    #firstPaint.awaiting:after{opacity:0}
+    @media(prefers-reduced-motion:no-preference){
+      #firstPaint.awaiting{animation:clockIn 1.2s ease-out both}
+      @keyframes clockIn{from{opacity:0;filter:blur(6px)}to{opacity:.36;filter:blur(1px)}}
+    }
     /* Uniform Wake layer, including the top and bottom edges. */
     .wakeShade{position:absolute;inset:0;z-index:10;pointer-events:none;background:rgba(0,0,0,.94)}
     .wakeStart .glassFilm{filter:blur(17px)}
@@ -75,7 +82,12 @@
         script.fetchPriority='high';script.src=src;document.head.append(script);
       });
     }
-    window.libraryConfig=loadAsset('supabase-config.js?v=1112');
+    // Begin the public feed from the first HTML response. Admin-only
+    // settings stay in the external config. Integrity tests check for drift.
+    if(document.documentElement.dataset.boot){
+      window.RIZVISIONS_SUPABASE=Object.freeze({"url":"https://ncnqhgkdtmekbeeziqtv.supabase.co","bucket":"rizvisions-media","publishableKey":"sb_publishable_ZrLra1ISnn7eEG4UrUUMog_rtGYOb6N"});
+      window.libraryConfig=Promise.resolve(true);
+    }else window.libraryConfig=loadAsset('supabase-config.js?v=1112');
     function publicMediaURL(path){
       if(!path)return '';
       const {url,bucket}=window.RIZVISIONS_SUPABASE;
@@ -84,7 +96,7 @@
     window.requestLibrary=async ({url,publishableKey})=>{
       async function read(table,query){
         const response=await fetch(url+'/rest/v1/'+table+'?'+new URLSearchParams(query),{
-          headers:{apikey:publishableKey},cache:'no-store'
+          headers:{apikey:publishableKey},cache:'no-store',priority:'high'
         });
         if(!response.ok)throw Error('Media request failed: '+response.status);
         return {data:await response.json()};
@@ -98,9 +110,9 @@
     function widgetPoster(poster,type,src){
       return poster||(type==='video'?'':src);
     }
-    function widgetImage(src){
+    function widgetImage(src,priority='auto'){
       const img=new Image();img.alt='';img.crossOrigin='anonymous';
-      img.decoding='async';img.src=src;
+      img.fetchPriority=priority;img.decoding='async';img.src=src;
       return img;
     }
     if(document.documentElement.dataset.boot){
@@ -116,7 +128,7 @@
         for(const m of candidates){
           const src=widgetPoster(publicMediaURL(m.poster_path),m.media_type,publicMediaURL(m.storage_path));
           if(!src)continue;
-          const image=widgetImage(src);
+          const image=widgetImage(src,'high');
           window.firstPocketPhoto=image;
           try{await image.decode();return image}catch{window.firstPocketPhoto=null}
         }
@@ -379,6 +391,9 @@
       if(!aperture){
         aperture=document.createElement('i');aperture.className='frostWindow';
         aperture.setAttribute('aria-hidden','true');
+        // The image face decodes asynchronously. Its commit installs the
+        // digit mask and makes this layer visible together.
+        if(widget.tagName==='TIME')aperture.style.visibility='hidden';
         widget.prepend(aperture);
         const source=document.createElement('canvas');source.className='frostSource';
         aperture.append(source);
@@ -481,38 +496,51 @@
       // Compose one complete frame before starting Wake. Cap a stalled feed
       // and release immediately on input so it can never block unlocking.
       const surface=document.querySelector('#firstPaint').parentElement;
+      const node=surface.firstElementChild,time=node.lastElementChild;
+      const stamp=()=>{
+        const now=new Date();
+        node.querySelector('span').textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+        return (now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
+      };
       surface.style.visibility='hidden';
+      // Slow connection: let the real clock emerge in the dark while the
+      // live image downloads. Never expose a launcher with an empty widget.
+      const prelude=setTimeout(()=>{
+        node.classList.add('awaiting');
+        paintDial(time,stamp(),null);
+        surface.style.visibility='';
+      },350);
       window.lockPaint=new Promise(resolve=>{
         const start=()=>finish(null);
         const finish=image=>{
-          clearTimeout(timeout);
+          clearTimeout(timeout);clearTimeout(prelude);
           window.removeEventListener('pointerdown',start,true);
           resolve(image);
         };
-        // Allow the first request to finish, including a cold TLS connection.
+        // Only a stalled feed uses the full budget. A decoded image starts Wake immediately.
         // Slow/offline devices can always go straight through with a gesture.
-        const timeout=setTimeout(start,1800);
+        const timeout=setTimeout(start,6500);
         window.addEventListener('pointerdown',start,{once:true,capture:true});
         window.firstStill.then(finish,start);
       }).then(photo=>{
         surface.style.visibility='';
         window.paintedStill=photo;
-        const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
+        const dim=node.classList.contains('awaiting')?parseFloat(getComputedStyle(node).opacity):0;
+        node.classList.remove('awaiting');
         if(document.documentElement.style.getPropertyValue('--wake-edge'))node.classList.add('wakeStart');
-        node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-        const digits=(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
+        const digits=stamp();
         time.dataset.frost='';
         let scene;
         if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
           try{scene=initialSatin(node,photo)}catch{node.querySelector('.glassFilm')?.remove()}
         }
         paintDial(time,digits,scene);
-        if(node.classList.contains('wakeStart'))playLockWake(node,time,true);
+        if(node.classList.contains('wakeStart'))playLockWake(node,time,true,dim);
       });
     }
 
     // Desktop and mobile share one timeline. Only mobile tints the browser edges.
-    function playLockWake(node,time,tintChrome=false){
+    function playLockWake(node,time,tintChrome=false,dim=0){
         // The cached glass is sufficient to start. Reuse its animation objects
         // across the handoff so a slow phone bundle never replays the opening.
         const html=document.documentElement,meta=document.querySelector('meta[name=theme-color]');
@@ -520,6 +548,10 @@
         const shade=document.createElement('div'),tracks=[];
         shade.className='wakeShade';
         node.append(shade);
+        if(dim>0){
+          // Carry the dim clock through the reveal without dimming it twice.
+          shade.style.zIndex='1';
+        }
         node.classList.remove('wakeStart');
         let frame,light,surface,restored=false;
         function tint(progress){
@@ -564,7 +596,8 @@
         followWake();
         wake.finished.then(restore,restore);
         animate(node.querySelector('.glassFilm')||document.getElementById('satinOptic'),[{filter:'blur(17px)'},{filter:'blur(0px)'}],1800);
-        animate(time,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}],1800);
+        if(dim>0)animate(node.querySelector('span'),[{opacity:dim},{opacity:1}],900);
+        animate(time,[{filter:dim>0?'blur(1px)':'blur(6px)',opacity:dim||.32},{filter:'blur(0px)',opacity:1}],1800);
         for(const label of node.querySelectorAll('.desk-date,.desk-login')){
           animate(label,[{filter:'blur(6px)',opacity:.32},{filter:'blur(0px)',opacity:1}],1800);
         }

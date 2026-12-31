@@ -50,7 +50,7 @@ test('phone wallpaper persists between visits',async ({page})=>{
 
 test('failed discovery does not substitute stock media',async({page})=>{
   await page.setViewportSize({width:390,height:844});
-  await page.route('**/supabase-config.js*',route=>route.abort());
+  await page.route('**/rest/v1/media_items*',route=>route.abort());
   await page.goto('/');
   await unlock(page);
   await page.locator('.p-dock [data-go="photos"]').click();
@@ -1286,4 +1286,35 @@ test('Rise glass starts on the published video poster before the phone bundle an
   await page.clock.fastForward(12100);
   await expect(feature).toHaveAttribute('aria-label','Open First');
   expect(requests).toEqual([]);
+});
+
+
+test('Rise glass shows a dim clock during a cold feed and develops the complete tile on the first frame',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page,{delay:2400});
+  await page.addInitScript(()=>{
+    const animate=Element.prototype.animate;
+    window.reveals=[];
+    Element.prototype.animate=function(...args){
+      if(this.classList.contains('wakeShade')){
+        const canvas=this.parentElement.querySelector('.glassFilm canvas');
+        const [r,g,b]=canvas.getContext('2d').getImageData(282,105,1,1).data;
+        const lens=this.parentElement.querySelector('time .frostWindow');
+        window.unmaskedLens=lens&&getComputedStyle(lens).visibility!=='hidden'&&!lens.style.maskImage;
+        window.reveals.push(g-Math.max(r,b));
+      }
+      return animate.apply(this,args);
+    };
+  });
+  await page.route('**/photo-old.jpg*',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="lime"/></svg>'}));
+  await page.goto('/',{waitUntil:'commit'});
+  await expect(page.locator('#firstPaint.awaiting .dialFace')).toBeVisible();
+  await expect(page.locator('#lock.livePocket')).toBeVisible({timeout:8000});
+  await expect(page.locator('#feature img')).toHaveJSProperty('naturalWidth',320);
+  const reveals=await page.evaluate(()=>window.reveals);
+  expect(reveals).toHaveLength(1);
+  expect(reveals[0]).toBeGreaterThan(120);
+  expect(await page.evaluate(()=>window.unmaskedLens)).toBe(false);
+  await expect(page.locator('#lock time .frostWindow')).toHaveCSS('visibility','visible');
 });

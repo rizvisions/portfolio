@@ -98,3 +98,11 @@ test("launcher preloads share small high-density assets with the desktop and doc
   }
   assert.ok(bytes <= 240000, 'mobile icon preloads exceed 240 KB (' + bytes + ' bytes)');
 });
+
+test("inline mobile feed matches the public Supabase config and excludes admin settings", async () => {
+  const [html, config] = await Promise.all(["index.html", "supabase-config.js"].map(read));
+  const inline = JSON.parse(html.match(/window\.RIZVISIONS_SUPABASE=Object\.freeze\(([^)]+)\)/)[1]);
+  const field = key => config.match(new RegExp(key + ': "([^"]+)"'))[1];
+  const [url, bucket, publishableKey] = ["url", "bucket", "publishableKey"].map(field);
+  assert.deepEqual(inline, {url, bucket, publishableKey});
+});
