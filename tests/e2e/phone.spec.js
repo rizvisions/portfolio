@@ -179,6 +179,10 @@ test('stack gestures go straight home and preserve drafts',async({page})=>{
 test('unlock, live widget tracking, neutral materials and external handoff',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
+  await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
+    {id:'photo-old',storage_path:'photo-old.jpg',display_name:'Photo',media_type:'image'},
+    {id:'video-new',storage_path:'movie.mp4',poster_path:'cover/photo-old.jpg',display_name:'Movie',media_type:'video'}
+  ]}));
   await page.goto('/');
   await page.mouse.move(175,650);await page.mouse.down();await page.mouse.move(175,300);await page.mouse.up();
   await expect(page.locator('#lock')).toHaveCount(0);await page.waitForTimeout(500);
@@ -438,10 +442,10 @@ test('lock resists taps and glides from the release point with registered glass'
   await expect(first).toBeVisible();
   await expect(boot.locator('time .frostSource')).toBeVisible();
   expect(await first.evaluate(c=>{
-    // Until the published feed responds, leave wallpaper in this slot.
+    // Before phone.js loads, the first film already contains the live image.
     const ctx=c.getContext('2d');
     const pixel=(x,y)=>ctx.getImageData(x,y,1,1).data[0];
-    if(Math.abs(pixel(282,100)-pixel(360,550))>15)throw Error('Unexpected startup placeholder');
+    if(Math.abs(pixel(282,100)-pixel(360,550))<35)throw Error('Missing first still');
     window.firstFilm=c;
     window.firstLock=c.closest('#firstPaint');
     window.firstSurface=window.firstLock.parentElement;
@@ -1033,10 +1037,14 @@ test('Rise glass keeps the grid and dock painted across photo, two movies, a min
   const mp4=browserName==='webkit',ext=mp4?'mp4':'webm';
   await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
     {id:'photo-old',storage_path:'photo-old.jpg',display_name:'Photo',media_type:'image'},
-    {id:'video-landscape',storage_path:'first/moving.'+ext,display_name:'First movie',media_type:'video'},
-    {id:'video-new',storage_path:'second/moving.'+ext,display_name:'Second movie',media_type:'video'}
+    {id:'video-landscape',storage_path:'first/moving.'+ext,poster_path:'first/photo-old.jpg',display_name:'First movie',media_type:'video'},
+    {id:'video-new',storage_path:'second/moving.'+ext,poster_path:'second/photo-old.jpg',display_name:'Second movie',media_type:'video'}
   ]}));
-  await installMovingPick(page,mp4);
+  await page.route('**/rest/v1/media_placements*',route=>route.fulfill({json:
+    ['photo-old','video-landscape','video-new'].map((media_id,sort_order)=>({media_id,surface:'desktop',sort_order}))
+  }));
+  const movies=[];
+  page.on('request',r=>{if(r.url().includes('/moving.'))movies.push(r.url())});
   await page.goto('/');
   const widget=page.locator('#feature');
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
@@ -1072,7 +1080,9 @@ test('Rise glass keeps the grid and dock painted across photo, two movies, a min
       await page.clock.setFixedTime(new Date(2026,11,17,1,0,0));
       await expect(page.locator('#lock time')).toHaveAttribute('aria-label','1:00');
     }
-    if(name!=='Photo')await expect(widget.locator('video')).toHaveJSProperty('paused',false);
+    expect(movies).toEqual([]);
+    await expect(widget.locator('img')).toBeVisible();
+    expect(await widget.evaluate(el=>el.classList.contains('clip'))).toBe(name!=='Photo');
     for(let n=0;n<4;n++){
       await page.waitForTimeout(240);
       await visible(n===3?'settled '+name:null);
@@ -1083,56 +1093,30 @@ test('Rise glass keeps the grid and dock painted across photo, two movies, a min
   await unlock(page);
 });
 
-test('Rise glass keeps one playing video across the rim, unlock and relock',async({page,browserName},info)=>{
+test('Rise glass uses a poster through the rim and relock and requests video only after tapping',async({page,browserName},info)=>{
   const mp4=browserName==='webkit';
   await page.setViewportSize({width:390,height:844});
   await installDeterministicMedia(page);
   await page.route('**/rest/v1/media_items*',route=>route.fulfill({json:[
-    {id:'video-new',storage_path:mp4?'moving.mp4':'moving.webm',display_name:'Moving pick',media_type:'video'}
+    {id:'video-new',storage_path:mp4?'moving.mp4':'moving.webm',poster_path:'red.webp',display_name:'Moving pick',media_type:'video'}
   ]}));
   await installMovingPick(page,mp4);
-  // Exercise a browser advertising frame callbacks but withholding them.
-  if(info.project.name==='compact-mac')await page.addInitScript(()=>{
-    HTMLVideoElement.prototype.requestVideoFrameCallback=()=>1;
-    HTMLVideoElement.prototype.cancelVideoFrameCallback=()=>{};
-  });
+  const requests=[];
+  page.on('request',r=>{if(r.url().includes('/moving.'))requests.push(r.url())});
+  await page.route('**/red.webp',route=>route.fulfill({contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><rect width="200" height="200" fill="red"/></svg>'}));
   await page.goto('/');
-  const video=page.locator('#feature video');
+  const still=page.locator('#feature.clip img');
   await expect(page.locator('#lock.livePocket .glassFilm')).toHaveCSS('opacity','0',{timeout:10000});
-  await expect(video).toHaveJSProperty('paused',false);
-  await expect(page.locator('.glass-feature video')).toHaveCount(0);
-  await expect(page.locator('#pocketOptic video,#pocketOptic canvas')).toHaveCount(0);
-  await expect(page.locator('#launcher video')).toHaveCount(1);
-  await expect(video).toBeVisible();
-  await expect(page.locator('#pocketField > .widgetField')).toBeVisible();
+  await expect(still).toBeVisible();
+  await expect(page.locator('#stage video,#pocketOptic canvas')).toHaveCount(0);
   const rect=await page.locator('#feature').boundingBox();
-  // Verify playback reaches the screen through Satin, including after
-  // the first decoded frame. A running but invisible player must fail.
-  const colors=new Set();
-  await expect.poll(async()=>{
-    const shot=await page.screenshot({clip:{x:Math.round(rect.x+rect.width*.42),y:Math.round(rect.y+rect.height)-24,width:12,height:36},scale:'css'});
-    const delta=await page.evaluate(async data=>{
-      const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
-      const ctx=document.createElement('canvas').getContext('2d');
-      ctx.drawImage(img,0,0);
-      // Both video colors must reach beyond the tile as the clip plays.
-      const [r,,b]=ctx.getImageData(6,6,1,1).data;
-      const [outerR,,outerB]=ctx.getImageData(6,30,1,1).data;
-      return Math.sign(r-b)*(outerR-outerB)>16?r-b:0;
-    },shot.toString('base64'));
-    if(Math.abs(delta)>65)colors.add(Math.sign(delta));
-    if(colors.size!==2)console.log('Playback sample',await video.evaluate(v=>[v.currentTime,v.readyState,v.paused,v.error?.code]),delta);
-    return colors.size;
-  },{timeout:8000,intervals:[160,230,310]}).toBe(2);
-  // Hold the rim halfway across the movie. Inspect the visible pixels
-  // on BOTH sides while the pointer stays down.
-  await video.evaluate(el=>{window.firstPlayer=el});
+  await still.evaluate(el=>{window.firstPoster=el});
   await page.mouse.move(195,810);await page.mouse.down();
   const bottom=async()=>page.locator('#pocketClip').evaluate(el=>el.getBoundingClientRect().bottom);
   const mid=rect.y+rect.height/2;
   await page.mouse.move(195,810-(await bottom()-mid),{steps:10});
   await expect.poll(async()=>Math.abs(await bottom()-mid)).toBeLessThan(2);
-  const covered=new Set(),exposed=new Set();
   await expect.poll(async()=>{
     const shot=await page.screenshot({scale:'css',clip:{
       x:Math.round(rect.x+rect.width/2),y:Math.round(mid)-40,width:10,height:80}});
@@ -1145,25 +1129,22 @@ test('Rise glass keeps one playing video across the rim, unlock and relock',asyn
         return r-b;
       });
     },shot.toString('base64'));
-    if(Math.abs(samples[0])>65&&!covered.has(Math.sign(samples[0]))){
-      await info.attach('held-'+Math.sign(samples[0]),{body:await page.screenshot(),contentType:'image/png'});
-      covered.add(Math.sign(samples[0]));
-    }
-    if(Math.abs(samples[1])>65)exposed.add(Math.sign(samples[1]));
-    return [covered.size,exposed.size];
-  },{timeout:6500,intervals:[120,210,330]}).toEqual([2,2]);
+    return Math.min(...samples);
+  }).toBeGreaterThan(65);
   await page.mouse.up();
   await expect(page.locator('#lock')).toHaveCount(0);
   await expect(page.locator('.widgetField')).toHaveCount(0);
-  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
   await page.locator('#launcher [data-go=settings]').click();
-  await expect(video).toHaveJSProperty('paused',true);
   await page.locator('[data-relock]').click();
   await expect(page.locator('#lock.livePocket')).toBeVisible();
-  await expect(video).toHaveJSProperty('paused',false);
-  expect(await video.evaluate(el=>el===window.firstPlayer)).toBe(true);
-  await expect(video).toBeVisible();
+  expect(await still.evaluate(el=>el===window.firstPoster)).toBe(true);
   await expect(page.locator('#pocketField > .widgetField')).toBeVisible();
+  await unlock(page);
+  expect(requests).toEqual([]);
+  await page.locator('#feature').click();
+  await expect(page.locator('.p-view video')).toHaveAttribute('src',/moving\.(mp4|webm)$/);
+  await expect.poll(()=>requests.length).toBeGreaterThan(0);
+  await expect(page.locator('.p-view video')).toHaveJSProperty('paused',false);
 });
 
 test('Rise glass completes a committed unlock if a secondary animation is cancelled',async({page})=>{
@@ -1265,4 +1246,44 @@ test.describe('Rise glass clock continuity',()=>{
       expect(coverage).toBeGreaterThan(1200);
     }
   });
+});
+
+test('Rise glass starts on the published video poster before the phone bundle and never fetches a movie during rotation',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await installDeterministicMedia(page);
+  await page.clock.install();
+  const requests=[];
+  page.on('request',r=>{if(r.url().includes('.mp4'))requests.push(r.url())});
+  let release;
+  const gate=new Promise(done=>release=done);
+  await page.route('**/phone.js*',async route=>{await gate;await route.continue()});
+  await page.route('**/rest/v1/media_items*',async route=>{
+    await new Promise(done=>setTimeout(done,180));
+    await route.fulfill({json:[
+      {id:'photo-old',media_type:'image',storage_path:'photo-old.jpg',display_name:'Second',sort_order:1},
+      {id:'video-landscape',media_type:'video',storage_path:'lead.mp4',poster_path:'lead.webp',display_name:'First',sort_order:8},
+      {id:'video-new',media_type:'video',storage_path:'missing.mp4',display_name:'No poster'}
+    ]});
+  });
+  await page.route('**/lead.webp',r=>r.fulfill({contentType:'image/svg+xml',
+    body:'<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="lime"/></svg>'}));
+  try{
+    await page.goto('/',{waitUntil:'commit'});
+    const first=page.locator('#firstPaint .glassFilm canvas');
+    await expect(first).toBeVisible();
+    const green=await first.evaluate(c=>{
+      const [r,g,b]=c.getContext('2d').getImageData(282,105,1,1).data;
+      return g-Math.max(r,b);
+    });
+    expect(green).toBeGreaterThan(120);
+  }finally{release()}
+  const feature=page.locator('#feature');
+  await expect(feature).toHaveAttribute('aria-label','Open First');
+  await expect(feature.locator('img')).toHaveAttribute('src',/lead\.webp$/);
+  await expect(page.locator('#lock.livePocket')).toBeVisible();
+  await page.clock.fastForward(12100);
+  await expect(feature).toHaveAttribute('aria-label','Open Second');
+  await page.clock.fastForward(12100);
+  await expect(feature).toHaveAttribute('aria-label','Open First');
+  expect(requests).toEqual([]);
 });

@@ -66,52 +66,61 @@
     }
   </script>
   <script>
-    // Start both dependencies in parallel. The phone consumes this same
-    // published library request once, without waiting for the launcher bundle.
-    function loadLibraryScripts(){
-      const load=src=>new Promise(resolve=>{
+    // Read the two public tables in parallel as soon as the config arrives.
+    // No auth session, client SDK, or launcher bundle is needed to start a still.
+    function loadAsset(src){
+      return new Promise(resolve=>{
         const script=document.createElement('script');
-        script.onload=script.onerror=()=>resolve();
-        script.src=src;document.head.append(script);
+        script.onload=()=>resolve(true);script.onerror=()=>resolve(false);
+        script.fetchPriority='high';script.src=src;document.head.append(script);
       });
-      return Promise.all([load('supabase-config.js?v=1112'),load('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2')]);
     }
-    let publicMediaClient;
-    window.requestLibrary=async config=>{
-      const publicClient = publicMediaClient ||= window.supabase.createClient(config.url, config.publishableKey, {
-        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
-      });
-      const [mediaResult, placementResult] = await Promise.all([
-        publicClient
-          .from("media_items")
-          .select("id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata")
-          .eq("is_published", true)
-          .order("created_at", { ascending: false }),
-        publicClient
-          .from("media_placements")
-          .select("id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata")
-          .order("sort_order", { ascending: true })
+    window.libraryConfig=loadAsset('supabase-config.js?v=1112');
+    function publicMediaURL(path){
+      if(!path)return '';
+      const {url,bucket}=window.RIZVISIONS_SUPABASE;
+      return url+'/storage/v1/object/public/'+bucket+'/'+path.split('/').map(encodeURIComponent).join('/');
+    }
+    window.requestLibrary=async ({url,publishableKey})=>{
+      async function read(table,query){
+        const response=await fetch(url+'/rest/v1/'+table+'?'+new URLSearchParams(query),{
+          headers:{apikey:publishableKey},cache:'no-store'
+        });
+        if(!response.ok)throw Error('Media request failed: '+response.status);
+        return {data:await response.json()};
+      }
+      const [mediaResult,placementResult]=await Promise.all([
+        read('media_items',{select:'id,storage_path,poster_path,filename,display_name,media_type,mime_type,size_bytes,width,height,duration_seconds,caption,alt_text,sort_order,created_at,captured_at,camera_make,camera_model,lens_model,metadata',is_published:'eq.true',order:'created_at.desc'}),
+        read('media_placements',{select:'id,media_id,surface,container,sort_order,is_featured,desktop_x,desktop_y,desktop_rotation,metadata',order:'sort_order.asc'})
       ]);
-      if (mediaResult.error) throw mediaResult.error;
-      if (placementResult.error) throw placementResult.error;
-
-      return {publicClient,mediaResult,placementResult};
+      return {mediaResult,placementResult};
     };
+    function widgetPoster(poster,type,src){
+      return poster||(type==='video'?'':src);
+    }
+    function widgetImage(src){
+      const img=new Image();img.alt='';img.crossOrigin='anonymous';
+      img.decoding='async';img.src=src;
+      return img;
+    }
     if(document.documentElement.dataset.boot){
-      window.pocketSDK=loadLibraryScripts();
-      window.firstPocketLibrary=window.pocketSDK.then(()=>window.requestLibrary(window.RIZVISIONS_SUPABASE)).catch(error=>({error}));
-      // Let the browser start the first public still even if the launcher
-      // script is still downloading. Never persist a list of placements.
-      window.firstPocketLibrary.then(({publicClient,mediaResult,placementResult,error})=>{
-        if(error)return;
-        const byId=new Map(mediaResult.data.map(m=>[m.id,m]));
-        const desktop=placementResult.data.filter(p=>p.surface==='desktop').map(p=>byId.get(p.media_id)).filter(Boolean);
-        const first=desktop.slice(0,10).find(m=>m.media_type!=='video'&&m.storage_path);
-        if(!first)return;
-        const preview=new Image();preview.fetchPriority='high';
-        preview.src=publicClient.storage.from(window.RIZVISIONS_SUPABASE.bucket).getPublicUrl(first.poster_path||first.storage_path).data.publicUrl;
-        window.firstPocketPhoto=preview;
-      });
+      window.firstPocketLibrary=window.libraryConfig.then(()=>window.requestLibrary(window.RIZVISIONS_SUPABASE)).catch(error=>({error}));
+      window.firstStill=window.firstPocketLibrary.then(async library=>{
+        if(library.error)return;
+        const rows=new Map(library.mediaResult.data.map(m=>[m.id,m]));
+        const placed=surface=>library.placementResult.data.filter(p=>p.surface===surface)
+          .map(p=>rows.get(p.media_id)).filter(m=>m?.storage_path);
+        const desktop=placed('desktop');
+        const candidates=desktop.length?desktop.slice(0,10):placed('photos').sort((a,b)=>
+          Date.parse(b.captured_at||b.created_at)-Date.parse(a.captured_at||a.created_at));
+        for(const m of candidates){
+          const src=widgetPoster(publicMediaURL(m.poster_path),m.media_type,publicMediaURL(m.storage_path));
+          if(!src)continue;
+          const image=widgetImage(src);
+          window.firstPocketPhoto=image;
+          try{await image.decode();return image}catch{window.firstPocketPhoto=null}
+        }
+      }).catch(()=>null);
     }
   </script>
   <link rel="manifest" href="phone.webmanifest"><link rel="apple-touch-icon" href="assets/icons/macos/rizvisions.png"><meta name="apple-mobile-web-app-capable" content="yes">
@@ -398,7 +407,7 @@
       if(saved.length===defaultTiles.length&&defaultTiles.every(id=>saved.includes(id)))window.pocketLayout=saved;
     }catch{}
   }
-  function initialSatin(node){
+  function initialSatin(node,photo){
     const w=node.clientWidth,h=node.clientHeight;
     const source=document.createElement('canvas');source.width=w;source.height=h;
     const ctx=source.getContext('2d',{willReadFrequently:true});
@@ -435,6 +444,13 @@
       const sky=ctx.createLinearGradient(0,0,0,h*.3);
       sky.addColorStop(0,'#0a162e');sky.addColorStop(.75,'#2e5593');sky.addColorStop(1,'#9385ba');
       tile(w/2-stack*.47,top,size,size,26,sky);
+      if(photo?.naturalWidth){
+        const x=w/2+stack*.47-size;
+        const a=Math.min(photo.naturalWidth,photo.naturalHeight);
+        ctx.save();ctx.beginPath();ctx.roundRect(x,top,size,size,.22*size);ctx.clip();
+        ctx.drawImage(photo,(photo.naturalWidth-a)/2,(photo.naturalHeight-a)/2,a,a,x,top,size,size);
+        ctx.restore();
+      }
     }
     const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
     const icon=clamp(62,innerWidth*.19,80),gap=clamp(16,innerHeight*.03,32);
@@ -462,17 +478,37 @@
   <div class="riseSurface"><button type="button" id="firstPaint" aria-label="Unlock"><span></span><time></time></button></div>
   <script>
     if(document.documentElement.dataset.boot==='lock'){
-      const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
-      if(document.documentElement.style.getPropertyValue('--wake-edge'))node.classList.add('wakeStart');
-      node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
-      const digits=(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
-      time.dataset.frost='';
-      let scene;
-      if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
-        try{scene=initialSatin(node)}catch{node.querySelector('.glassFilm')?.remove()}
-      }
-      paintDial(time,digits,scene);
-      if(node.classList.contains('wakeStart'))playLockWake(node,time,true);
+      // Compose one complete frame before starting Wake. Cap a stalled feed
+      // and release immediately on input so it can never block unlocking.
+      const surface=document.querySelector('#firstPaint').parentElement;
+      surface.style.visibility='hidden';
+      window.lockPaint=new Promise(resolve=>{
+        const start=()=>finish(null);
+        const finish=image=>{
+          clearTimeout(timeout);
+          window.removeEventListener('pointerdown',start,true);
+          resolve(image);
+        };
+        // Allow the first request to finish, including a cold TLS connection.
+        // Slow/offline devices can always go straight through with a gesture.
+        const timeout=setTimeout(start,1800);
+        window.addEventListener('pointerdown',start,{once:true,capture:true});
+        window.firstStill.then(finish,start);
+      }).then(photo=>{
+        surface.style.visibility='';
+        window.paintedStill=photo;
+        const now=new Date(), node=document.querySelector('#firstPaint'),time=node.lastElementChild;
+        if(document.documentElement.style.getPropertyValue('--wake-edge'))node.classList.add('wakeStart');
+        node.firstElementChild.textContent=now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'}).replaceAll(',','');
+        const digits=(now.getHours()%12||12)+':'+String(now.getMinutes()).padStart(2,'0');
+        time.dataset.frost='';
+        let scene;
+        if(!matchMedia('(prefers-reduced-transparency:reduce)').matches){
+          try{scene=initialSatin(node,photo)}catch{node.querySelector('.glassFilm')?.remove()}
+        }
+        paintDial(time,digits,scene);
+        if(node.classList.contains('wakeStart'))playLockWake(node,time,true);
+      });
     }
 
     // Desktop and mobile share one timeline. Only mobile tints the browser edges.
@@ -837,15 +873,11 @@
     </section>
   </template>
 
-  <script>
-
-    if(!window.pocketSDK)window.pocketSDK=loadLibraryScripts();
-  </script>
   <script src="site-content.js?v=1112"></script>
 
   <script src="terminal-engine.js?v=satin261215"></script>
-  <script src="phone.js?v=liveTile12"></script>
+  <script src="phone.js?v=still1"></script>
   <script>document.getElementById("desktopTikTok").src=window.tiktokIcon</script>
-  <script src="app.js?v=widgetField10"></script>
+  <script src="app.js?v=still1"></script>
 </body>
 </html>
