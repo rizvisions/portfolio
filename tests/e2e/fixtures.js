@@ -80,6 +80,8 @@ const mediaPlacements = [
 
 export async function installDeterministicMedia(page, { delay = 0 } = {}) {
   await page.addInitScript(() => {
+    // The test owns only the top page. Embedded apps can deny storage access.
+    if (window !== window.top) return;
     localStorage.clear();
     sessionStorage.clear();
   });
