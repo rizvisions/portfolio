@@ -230,6 +230,7 @@
   }
 
   function renderLibrary() {
+    $("#makePosters").hidden = !mediaItems.some(needsPoster);
     const items = filteredItems();
     libraryCount.textContent = `${mediaItems.length} asset${mediaItems.length === 1 ? "" : "s"}`;
     if (!items.length) {
@@ -249,12 +250,26 @@
       return `<article class="media-card" draggable="true" data-media-id="${item.id}">
         <div class="media-thumb">${mediaMarkup(item)}<div class="media-badges">${badges}</div></div>
         <div class="media-info"><strong>${escapeHtml(itemTitle(item))}</strong><small>${escapeHtml(meta || item.filename)}</small></div>
+        ${needsPoster(item) ? `<div class="media-card-actions"><button type="button" data-poster-id="${item.id}">Choose poster image</button></div>` : ""}
         <div class="media-card-actions"><button type="button" data-preview-id="${item.id}">Preview</button><button type="button" data-edit-id="${item.id}">Edit</button></div>
       </article>`;
     }).join("");
 
     $$('[data-edit-id]', mediaGrid).forEach((button) => button.addEventListener("click", () => openEdit(button.dataset.editId)));
     $$('[data-preview-id]', mediaGrid).forEach((button) => button.addEventListener("click", () => openFullPreview(mediaItems.find((item) => item.id === button.dataset.previewId))));
+    $$("[data-poster-id]", mediaGrid).forEach(button => {
+      button.disabled = $("#makePosters").disabled;
+      button.onclick = () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/jpeg,image/png,image/webp";
+        input.onchange = () => {
+          const item = mediaItems.find(m => m.id === button.dataset.posterId);
+          if (input.files[0] && item && needsPoster(item)) createPosters([item], input.files[0]);
+        };
+        input.click();
+      };
+    });
     $$(".media-card", mediaGrid).forEach((card) => {
       card.addEventListener("dragstart", () => { draggedId = card.dataset.mediaId; card.style.opacity = ".48"; });
       card.addEventListener("dragend", () => { draggedId = null; card.style.opacity = ""; });
@@ -450,8 +465,8 @@
       const stateNode = rows[index].querySelector(".queue-state");
       stateNode.textContent = "Preparing…";
       try {
-        await uploadOne(valid[index], stateNode);
-        stateNode.textContent = "Uploaded";
+        const uploaded = await uploadOne(valid[index], stateNode);
+        stateNode.textContent = needsPoster(uploaded) ? "Uploaded without a poster. Choose a still in Library." : "Uploaded";
         stateNode.className = "queue-state success";
       } catch (error) {
         stateNode.textContent = error.message || String(error);
@@ -477,9 +492,8 @@
 
     let posterPath = null;
     if (prepared.posterBlob) {
-      posterPath = `posters/${new Date().getFullYear()}/${stamp}-${safeName(file.name.replace(/\.[^.]+$/, ""))}.webp`;
-      const { error: posterError } = await client.storage.from(BUCKET).upload(posterPath, prepared.posterBlob, { cacheControl: "31536000", upsert: false, contentType: "image/webp" });
-      if (posterError) posterPath = null;
+      try { posterPath = await storePoster(prepared.posterBlob); }
+      catch { /* Keep the original and offer a retry in Library. */ }
     }
 
     const maxSort = mediaItems.reduce((max, item) => Math.max(max, Number(item.sort_order) || 0), -1);
@@ -524,6 +538,7 @@
     if (placementError) throw placementError;
     inserted.media_placements = [placementRow];
     mediaItems.push(inserted);
+    return inserted;
   }
 
   async function readImageMetadata(file) {
@@ -587,47 +602,111 @@
     };
   }
 
-  async function getVideoDetails(file) {
-    return new Promise((resolve) => {
-      const video = document.createElement("video");
-      video.preload = "metadata";
-      video.muted = true;
-      video.playsInline = true;
-      const url = URL.createObjectURL(file);
-      let settled = false;
-      const finish = (posterBlob = null) => {
-        if (settled) return;
-        settled = true;
-        const result = {
-          width: video.videoWidth || null,
-          height: video.videoHeight || null,
-          duration: Number.isFinite(video.duration) ? video.duration : null,
-          posterBlob
-        };
-        URL.revokeObjectURL(url);
-        resolve(result);
-      };
-      video.onerror = () => finish(null);
-      video.onloadedmetadata = () => {
-        const capture = () => {
-          try {
-            const max = 1200;
-            const scale = Math.min(1, max / Math.max(video.videoWidth || max, video.videoHeight || max));
-            const canvas = document.createElement("canvas");
-            canvas.width = Math.max(1, Math.round((video.videoWidth || 1200) * scale));
-            canvas.height = Math.max(1, Math.round((video.videoHeight || 675) * scale));
-            canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-            canvas.toBlob((blob) => finish(blob), "image/webp", .84);
-          } catch { finish(null); }
-        };
-        if (Number.isFinite(video.duration) && video.duration > .2) {
-          video.currentTime = Math.min(.25, video.duration / 5);
-          video.onseeked = capture;
-          setTimeout(capture, 1400);
-        } else capture();
-      };
-      video.src = url;
+  const needsPoster = item => item.media_type === "video" && !item.poster_path;
+  const makePosters = $("#makePosters");
+  makePosters.onclick = () => createPosters(mediaItems.filter(needsPoster));
+
+  async function storePoster(blob) {
+    const path = `posters/${new Date().getFullYear()}/${crypto.randomUUID()}.jpg`;
+    const { error } = await client.storage.from(BUCKET).upload(path, blob, {
+      cacheControl: "31536000", upsert: false, contentType: blob.type
     });
+    if (error) throw error;
+    return path;
+  }
+
+  async function createPosters(items, file) {
+    if (makePosters.disabled || !isAdmin(session?.user)) return;
+    makePosters.disabled = true;
+    $$("[data-poster-id]", mediaGrid).forEach(button => button.disabled = true);
+    const failed = [];
+    for (const item of items) {
+      if (!isAdmin(session?.user)) break;
+      setStatus(libraryStatus, `Creating a poster for ${itemTitle(item)}…`);
+      try {
+        let blob;
+        if (file) {
+          const bitmap = await createImageBitmap(file);
+          try { blob = await posterFrame(bitmap, bitmap.width, bitmap.height); }
+          finally { bitmap.close(); }
+        } else {
+          const { data, error } = await client.storage.from(BUCKET).download(item.storage_path);
+          if (error) throw error;
+          const movie = data.slice(0, data.size, normalizedVideoType(item));
+          blob = (await getVideoDetails(movie)).posterBlob;
+        }
+        if (!blob) throw Error("Choose a poster image manually");
+        const path = await storePoster(blob);
+        // A second admin tab may have supplied a poster while we decoded the movie.
+        const { data, error } = await client.from("media_items").update({ poster_path: path })
+          .eq("id", item.id).eq("storage_path", item.storage_path).is("poster_path", null)
+          .select("id").maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          await client.storage.from(BUCKET).remove([path]);
+          throw Error("The video changed. Refresh the library.");
+        }
+        item.poster_path = path;
+      } catch (error) {
+        failed.push(`${itemTitle(item)} — ${error.message || "Try again"}`);
+      }
+    }
+    makePosters.disabled = false;
+    renderLibrary();
+    setStatus(libraryStatus, failed.join(" · ") || "Posters saved.", failed.length > 0);
+  }
+
+  function posterFrame(source, width, height) {
+    const scale = Math.min(1, 960 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    // Some unsupported formats produce transparent pixels even after a seek.
+    if (!ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3]) return null;
+    return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .83));
+  }
+
+  async function getVideoDetails(file) {
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    const url = URL.createObjectURL(file);
+    try {
+      const posterBlob = await new Promise(resolve => {
+        let capturing = false;
+        const timeout = setTimeout(() => finish(null), 12000);
+        function finish(blob) {
+          clearTimeout(timeout);
+          resolve(blob);
+        }
+        video.onerror = () => finish(null);
+        video.onloadedmetadata = () => {
+          const capture = async () => {
+            if (capturing || video.seeking || video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+            capturing = true;
+            try { finish(await posterFrame(video, video.videoWidth, video.videoHeight)); }
+            catch { finish(null); }
+          };
+          video.onloadeddata = video.onseeked = video.oncanplay = capture;
+          if (Number.isFinite(video.duration) && video.duration > .2) {
+            video.currentTime = Math.min(.25, video.duration / 5);
+          } else capture();
+        };
+        video.src = url;
+      });
+      return {
+        width: video.videoWidth || null, height: video.videoHeight || null,
+        duration: Number.isFinite(video.duration) ? video.duration : null, posterBlob
+      };
+    } finally {
+      video.onerror = video.onloadedmetadata = video.onloadeddata = video.onseeked = video.oncanplay = null;
+      video.removeAttribute("src");
+      video.load();
+      URL.revokeObjectURL(url);
+    }
   }
 
   searchInput.addEventListener("input", renderLibrary);
